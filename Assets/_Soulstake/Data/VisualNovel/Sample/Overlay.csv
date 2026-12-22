@@ -1,0 +1,8 @@
+anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status
+s_poem,,,,style,,,poem,,,sample,approved
+s_place,,,,style,,,caption,,,sample,approved
+s_click,,,,style,,,sound,,,sample,approved
+s_think,,,,style,,,thought,,,sample,approved
+s_news,,,,style,,,news,,,sample,approved
+,room,90,wait,add,shake,bg,2,2,0,sample,approved
+s_end,,,,add,show,aru,C,,0,sample,proposed

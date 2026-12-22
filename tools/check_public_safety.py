@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Checks that nothing private is about to reach the public repository. Standard library only.
+
+  python tools/check_public_safety.py                      staged files (run before every commit)
+  python tools/check_public_safety.py --since origin/main  every version added by the branch (before a push)
+  python tools/check_public_safety.py --all                tracked and untracked files in the working tree
+  python tools/check_public_safety.py --text FILE          a PR body or report before posting it
+  python tools/check_public_safety.py --install-hook       run the staged check on every commit
+
+Findings name the file and the kind of problem, never the private text itself.
+Exit codes: 0 pass, 1 problem found, 2 the check could not run.
+"""
+import argparse
+import csv
+import io
+import os
+import re
+import subprocess
+import sys
+
+# CSV files that may be public: synthetic data only.
+PUBLIC_CSV = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/Tests/")
+PRIVATE_PATH = re.compile(r"(^|/)(_private|_LocalOnly)(/|\.meta$|$)|(^|/)(\.mcp\.json|\.env(\.(?!example$)[\w.]+)?)$", re.I)
+DOCUMENT = re.compile(r"\.(xlsx?|xlsm|ods|pdf|docx?|hwpx?|pptx?)(\.meta)?$", re.I)
+TABLE = re.compile(r"\.(csv|tsv)$", re.I)
+SHIPPED_FOLDER = re.compile(r"^Assets/(.*/)?(StreamingAssets|Resources)/", re.I)
+SHIPPED_DATA = re.compile(r"\.(csv|tsv|json|txt|xml|ya?ml|bytes|asset|db|sqlite)$", re.I)
+SHIPPED_ALLOWED = ("Assets/TextMesh Pro/Resources/",)
+LFS_TYPE = re.compile(r"\.(psd|psb|png|jpe?g|tga|tiff?|exr|wav|mp3|ogg|aiff?|flac|mp4|mov|webm)$", re.I)
+# Known binary types that people check by eye or ear. Any other unreadable file is a finding.
+BINARY = re.compile(LFS_TYPE.pattern[:-1] + r"|\.(otf|ttf|ttc|ico|dll)$", re.I)
+ARCHIVE = re.compile(r"\.(zip|7z|rar|gz|tgz|tar|unitypackage)$", re.I)
+# Output of the scenario validator holds private IDs and belongs in _private/reports.
+VALIDATOR_LOG = re.compile(r"\[(Error|Warning|Info)\] [a-z]+\.[a-z.]+ \| \w+ 행 \d+")
+CREDENTIAL = re.compile(
+    r"gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|\bsk-[A-Za-z0-9_-]{24}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY")
+PERSONAL_PATH = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+\w|(?<![\w.])(/[a-z])?/(Users|home)/\w+/")
+# Words of the public command dictionary and engine that also occur as private IDs.
+GENERIC = set("""show hide expr move flip dim bg cg cg_off screen shake bgm sfx say choice jump wait
+    cut fade wipe noise shutter fadein fadeout flash on off stop normal thought news sound poem caption
+    nar id ko name_string_id default_slot""".split())
+
+
+class CheckError(Exception):
+    pass
+
+
+def git(root, *args, data=None):
+    result = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, input=data, capture_output=True)
+    if result.returncode != 0:
+        raise CheckError("git " + args[0] + ": " + result.stderr.decode("utf-8", "replace").strip())
+    return result.stdout
+
+
+def names(raw):
+    return [n for n in raw.decode("utf-8", "replace").split("\0") if n]
+
+
+def decode(data):
+    """Text of a file, or None when it cannot be read as text. Spreadsheet exports may be UTF-16 or CP949."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    if b"\0" in data:
+        return None
+    for encoding in ("utf-8-sig", "cp949"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            pass
+    return None
+
+
+def squeeze(text):
+    """Drops line breaks, spaces, quotes and escapes, so wrapped or quoted sentences still match."""
+    return re.sub(r"\\[nrt]|[\s\"\\]+", "", text)
+
+
+def private_words(root):
+    """Dialogue, names and IDs of the local source tables, or None when this computer has no originals."""
+    folder = os.path.join(root, "_private", "scenario")
+    if not os.path.isdir(folder):
+        return None
+    required = {"Scenario": {"scene", "target", "text", "memo"}, "String": {"id", "ko"}, "Character": {"id"}}
+    found = set()
+    words = set()
+    for file in os.listdir(folder):
+        # Also reads repeated downloads such as "x - String (1).csv".
+        table = re.search(r"(?:^|- )(Scenario|String|Character)(?: ?\(\d+\)| - [^-]+)?\.csv$", file)
+        if not table:
+            continue
+        with open(os.path.join(folder, file), "rb") as f:
+            text = decode(f.read())
+        rows = list(csv.DictReader(io.StringIO(text or "", newline="")))
+        if not rows or not required[table[1]] <= set(rows[0]):
+            raise CheckError(f"비공개 원본 {table[1]} 표를 읽을 수 없어 대조하지 못했습니다.")
+        found.add(table[1])
+        for row in rows:
+            for column, cell in row.items():
+                if not isinstance(cell, str):
+                    continue
+                if table[1] == "Scenario" and column not in ("scene", "target", "speaker", "text", "memo"):
+                    continue
+                cell = cell.strip()
+                # Short memos are ordinary direction terms that public text also uses.
+                if column != "memo" or len(cell) >= 6:
+                    words.add(cell)
+                words.update(line.strip() for line in cell.splitlines() if len(line.strip()) >= 6)
+    if found != set(required):
+        raise CheckError("비공개 원본 폴더에 없는 표: " + ", ".join(sorted(set(required) - found)))
+    return {w for w in words if len(w) >= 2 and w not in GENERIC and not w.isdigit()}
+
+
+def matcher(word):
+    """Returns a function (text, squeezed text) -> bool."""
+    short = squeeze(word)
+    if len(short) >= 5 and (not word.isascii() or " " in word):
+        return lambda text, squeezed: short in squeezed
+    if word.isascii():
+        # Korean particles may follow an ID directly.
+        pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(word) + r"(?![A-Za-z0-9_])")
+    else:
+        pattern = re.compile(r"(?<!\w)" + re.escape(word))
+    return lambda text, squeezed: pattern.search(text) is not None
+
+
+class Checker:
+    def __init__(self, root):
+        self.root = root
+        self.words = private_words(root)
+        self.matchers = [matcher(w) for w in self.words or ()]
+        self.guids = self.local_guids()
+        self.personal = [os.path.abspath(root).replace("\\", "/").lower()]
+        email = subprocess.run(["git", "config", "user.email"], cwd=root, capture_output=True).stdout.decode().strip()
+        if email and not email.endswith("users.noreply.github.com"):
+            self.personal.append(email.lower())
+        self.problems = []
+
+    def local_guids(self):
+        guids = set()
+        for folder, _, files in os.walk(os.path.join(self.root, "Assets", "_LocalOnly")):
+            for file in files:
+                if file.endswith(".meta"):
+                    with open(os.path.join(folder, file), encoding="utf-8", errors="replace") as f:
+                        found = re.search(r"guid: ([0-9a-f]{32})", f.read())
+                    if found:
+                        guids.add(found[1])
+        return guids
+
+    def add(self, name, problem):
+        if (name, problem) not in self.problems:
+            self.problems.append((name, problem))
+
+    def count_private(self, text):
+        squeezed = squeeze(text)
+        return sum(1 for match in self.matchers if match(text, squeezed))
+
+    def path(self, name):
+        # Resource files are named after their ID.
+        if self.count_private(name.replace("TODO_", "")):
+            self.add(name, "파일 이름에 실제 시나리오의 ID")
+        if ARCHIVE.search(name):
+            self.add(name, "내용을 확인할 수 없는 압축 파일")
+        if PRIVATE_PATH.search(name):
+            self.add(name, "비공개 전용 경로")
+        if DOCUMENT.search(name):
+            self.add(name, "원본 문서 형식")
+        if TABLE.search(name) and not name.startswith(PUBLIC_CSV):
+            self.add(name, "합성 데이터 폴더 밖의 표 파일")
+        if SHIPPED_FOLDER.search(name) and SHIPPED_DATA.search(name) and not name.startswith(SHIPPED_ALLOWED):
+            self.add(name, "빌드에 자동 포함되는 폴더의 데이터")
+
+    def content(self, name, data):
+        text = decode(data)
+        if text is None:
+            if not BINARY.search(name):
+                self.add(name, "내용을 확인할 수 없는 형식")
+            return
+        # Unity and JSON write Korean as \uXXXX.
+        text = re.sub(r"\\u([0-9A-Fa-f]{4})", lambda m: chr(int(m[1], 16)), text)
+        hits = self.count_private(text)
+        if hits:
+            self.add(name, f"실제 시나리오의 문장 또는 ID {hits}종")
+        if any(g in self.guids for g in re.findall(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", text)):
+            self.add(name, "로컬 전용 에셋 GUID 참조")
+        if VALIDATOR_LOG.search(text):
+            self.add(name, "검증 보고서 또는 로그 내용")
+        if CREDENTIAL.search(text):
+            self.add(name, "인증 정보 형식")
+        plain = re.sub(r"[\\/]+", "/", text).lower()
+        if PERSONAL_PATH.search(text) or any(p in plain for p in self.personal):
+            self.add(name, "개인 경로 또는 이메일")
+
+    def metas(self, changed, tracked):
+        for name in changed:
+            if not name.startswith("Assets/") or name.endswith(".gitkeep"):
+                continue
+            if name.endswith(".meta"):
+                owner = name[:-5]
+                if owner not in tracked and not any(t.startswith(owner + "/") for t in tracked):
+                    self.add(name, "대상이 없는 .meta")
+            elif name + ".meta" not in tracked:
+                self.add(name, ".meta 누락")
+
+    def blobs(self, items):
+        """items: (name, blob id). Reads the exact bytes Git stores, not the working copy."""
+        items = list(items)
+        if not items:
+            return
+        out = git(self.root, "cat-file", "--batch", data="".join(b + "\n" for _, b in items).encode())
+        at = 0
+        for name, _ in items:
+            end = out.index(b"\n", at)
+            header = out[at:end].split()
+            if len(header) != 3 or header[1] != b"blob":
+                raise CheckError("blob을 읽을 수 없음: " + name)
+            size = int(header[2])
+            data = out[end + 1:end + 1 + size]
+            at = end + 1 + size + 1
+            self.path(name)
+            self.content(name, data)
+            if LFS_TYPE.search(name) and not data.startswith(b"version https://git-lfs"):
+                self.add(name, "Git LFS로 저장되지 않음")
+
+
+def raw_entries(raw):
+    """(name, blob id) of added or changed files in `git diff --raw -z --no-renames`."""
+    parts = raw.decode("utf-8", "replace").split("\0")
+    entries = []
+    for i, part in enumerate(parts):
+        if part.lstrip("\n").startswith(":"):
+            fields = part.lstrip("\n").split()
+            if fields[1] != "160000" and fields[4][0] != "D":
+                entries.append((parts[i + 1], fields[3]))
+    return entries
+
+
+def install_hook(root):
+    hook = git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().strip()
+    hook = os.path.join(root, hook)
+    if os.path.exists(hook):
+        raise CheckError("이미 pre-commit hook이 있어 바꾸지 않았습니다.")
+    with open(hook, "w", encoding="utf-8", newline="\n") as f:
+        f.write('#!/bin/sh\nexec python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py"\n')
+    os.chmod(hook, 0o755)
+    print("pre-commit hook을 설치했습니다.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="공개 저장소 유출 검사")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--since", metavar="BASE", help="BASE 이후 브랜치의 모든 커밋")
+    mode.add_argument("--all", action="store_true", help="작업 폴더의 추적 파일과 추적 후보")
+    mode.add_argument("--text", metavar="FILE", help="공개할 글 하나")
+    mode.add_argument("--install-hook", action="store_true", help="커밋할 때 자동 검사")
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        root = git(None, "rev-parse", "--show-toplevel").decode("utf-8").strip()
+        if args.install_hook:
+            install_hook(root)
+            return 0
+        checker = Checker(root)
+        if args.text:
+            with open(args.text, "rb") as f:
+                data = f.read()
+            if decode(data) is None:
+                raise CheckError("글을 읽을 수 없습니다. UTF-8로 저장해 주세요.")
+            checker.content(args.text, data)
+            count = 1
+        elif args.all:
+            files = names(git(root, "ls-files", "-co", "--exclude-standard", "-z"))
+            files = sorted({f for f in files if os.path.isfile(os.path.join(root, f))})
+            for name in files:
+                checker.path(name)
+                with open(os.path.join(root, name), "rb") as f:
+                    checker.content(name, f.read())
+            checker.metas(files, set(files))
+            count = len(files)
+        else:
+            if args.since:
+                raw = git(root, "log", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--format=", args.since + "..HEAD")
+                tracked = set(names(git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")))
+                for message in git(root, "log", "--format=%B", args.since + "..HEAD").splitlines():
+                    checker.content("커밋 메시지", message)
+            else:
+                raw = git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev")
+                tracked = set(names(git(root, "ls-files", "-z")))
+            entries = sorted(set(raw_entries(raw)))
+            checker.blobs(entries)
+            checker.metas([n for n, _ in entries if n in tracked], tracked)
+            count = len(entries)
+    except (CheckError, OSError) as error:
+        print("검사 실패:", error)
+        return 2
+
+    if checker.words is None:
+        print("주의: 이 PC에 비공개 원본이 없어 실제 문장과 ID는 대조하지 못했습니다.")
+    for name, problem in checker.problems:
+        print(f"문제: {name}: {problem}")
+    print(f"검사 {count}개, 문제 {len(checker.problems)}건: {'실패' if checker.problems else '통과'}")
+    return 1 if checker.problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

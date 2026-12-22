@@ -1,0 +1,6 @@
+{
+    "name": "Soulstake.VisualNovel",
+    "rootNamespace": "Soulstake.VisualNovel",
+    "references": ["Unity.TextMeshPro", "Unity.InputSystem", "UnityEngine.UI"],
+    "autoReferenced": true
+}

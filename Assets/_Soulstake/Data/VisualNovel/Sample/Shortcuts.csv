@@ -1,0 +1,6 @@
+label,anchor_text,anchor_scene,anchor_step,expect_cmd,path
+장소 자막,s_place,,,,
+라디오,s_news,,,,
+그림 전환,,picture,10,bg,picture
+인물 연출,,people,20,show,people
+마지막 대사,s_end,,,,ending

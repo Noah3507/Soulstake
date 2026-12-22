@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 387930b89da600840b53cb25c281522e, type: 3}
+  m_Name: SampleContent
+  m_EditorClassIdentifier: Soulstake.VisualNovel::Soulstake.VisualNovel.VnContent
+  Label: "\uACF5\uAC1C \uC0D8\uD50C"
+  EndLabel: "\uC0D8\uD50C \uB05D"
+  Scenario: {fileID: 4900000, guid: e6b7b4cd07e43ef4fb346187eb6114ef, type: 3}
+  Strings: {fileID: 4900000, guid: 8328b7f4a2e71bd43bd291beb578d756, type: 3}
+  Characters: {fileID: 4900000, guid: 060b604b7b169bd43becc7291281bca7, type: 3}
+  Overlay: {fileID: 4900000, guid: 01f6668767f8e034eb8f193f5a09214a, type: 3}
+  Shortcuts: {fileID: 4900000, guid: 6d55395e840769e428a6e5f01f30a197, type: 3}
+  Catalog: {fileID: 11400000, guid: d089f3f9f2f01b0478c2857326a24a9a, type: 2}

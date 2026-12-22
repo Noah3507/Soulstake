@@ -43,6 +43,7 @@ crashlytics-build.properties
 *.DotSettings.user
 .DS_Store
 Thumbs.db
+__pycache__/
 desktop.ini
 
 # ---- 비밀정보 / 로컬 환경 설정 ----
@@ -73,3 +74,17 @@ CLAUDE.local.md
 # Unity 안에서 미승인 자료를 시험할 때 쓰는 로컬 전용 경로
 /[Aa]ssets/_LocalOnly/
 /[Aa]ssets/_LocalOnly.meta
+# 원본 문서와 표 내보내기 파일이 다른 폴더에 잘못 놓이는 경우 ("이름 - 시트.csv"는 Google Sheets 내보내기 형식)
+*.xlsx
+*.xls
+*.xlsm
+*.ods
+*.pdf
+*.hwp
+*.hwpx
+*.docx
+* - *.csv
+* - *.csv.meta
+# 빌드에 자동으로 포함되는 폴더의 표 데이터
+/[Aa]ssets/**/StreamingAssets/**/*.csv
+/[Aa]ssets/**/Resources/**/*.csv
