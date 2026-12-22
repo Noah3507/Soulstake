@@ -1,0 +1,75 @@
+# ---- Unity 생성물 ----
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Aa]ssets/AssetStoreTools*
+/[Aa]ssets/StreamingAssets/aa.meta
+/[Aa]ssets/StreamingAssets/aa/*
+sysinfo.txt
+mono_crash.*
+*.log
+*.pidb
+*.pdb
+*.mdb
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# ---- 로컬 빌드 결과물 ----
+*.apk
+*.aab
+*.app
+*.unitypackage
+crashlytics-build.properties
+
+# ---- IDE / OS 캐시 ----
+.vs/
+.vscode/
+.idea/
+.gradle/
+.consulo/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.DotSettings.user
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 비밀정보 / 로컬 환경 설정 ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.keystore
+*.jks
+secrets.*
+credentials.*
+
+# ---- AI 도구 개인 설정 ----
+# MCP 연결은 개발자별 로컬 설정(claude mcp add --scope local)을 사용한다.
+.mcp.json
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+/[Aa]ssets/UnityMCP/
+/[Aa]ssets/UnityMCP.meta
+
+# ---- 미공개 자료 (Public 저장소에 절대 커밋 금지) ----
+# 기획서, 시나리오 원본, 미승인 아트/음원의 로컬 전용 보관 경로
+/_private/
+# Unity 안에서 미승인 자료를 시험할 때 쓰는 로컬 전용 경로
+/[Aa]ssets/_LocalOnly/
+/[Aa]ssets/_LocalOnly.meta
