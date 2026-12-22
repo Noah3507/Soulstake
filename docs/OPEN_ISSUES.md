@@ -6,8 +6,8 @@
 | 단기 목표 일정 | 확인 필요 | 목표일(2026-12-23) 기준 범위 또는 일정 재확인 |
 | 최종 화면 해상도 | 미확정 | 사용자 결정 |
 | 회사명과 앱 식별자 | 템플릿 기본값 | 빌드·출시 준비 전 결정 |
-| macOS 빌드 | 미검수 | macOS Build Support 설치 후 확인 |
+| macOS 빌드 모듈과 플랫폼별 빌드 | 후속 단계로 보류 | macOS Build Support 설치, Windows·macOS 실제 빌드 검증 |
 | 저장소 라이선스 | 미정 | Public 저장소의 이용 조건 결정 |
 | Git LFS 사용량 | 관찰 필요 | 에셋 추가 전 GitHub 한도 확인. 결제 변경은 승인 필요 |
-| Unity MCP의 Runtime 어셈블리 | 기술 부채 | 플레이어 빌드 포함 여부를 첫 빌드 때 확인하고 필요하면 제외 |
+| Unity MCP의 Runtime 어셈블리 | 기술 부채 | `MCPForUnity.Runtime`은 플랫폼 제한이 없어 플레이어 빌드에 포함될 수 있음. **배포 빌드 이전에 반드시 검증**하고 포함되면 제외 |
 | Enter Play Mode 설정 | 확인 필요 | 템플릿 기본값이 Domain Reload 비활성. 코드 작성 시 static 상태 초기화 필요 |

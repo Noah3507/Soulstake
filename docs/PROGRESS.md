@@ -15,9 +15,11 @@
 | MCP for Unity v10.3.0 서버와 Bridge 연결 | 완료 | 실행 확인 |
 | MCP로 Editor, 씬, Hierarchy, Console 조회 | 완료 | MCP 호출 |
 | MCP로 임시 GameObject 생성, 확인, 삭제와 씬 보존 | 완료 | MCP 호출 |
+| 공통 언어, Git, PR 규칙 문서화 | 완료 | 파일 확인 |
+| Unity Cloud 연결 해제 (사용 중인 서비스 없음) | 완료 | 실행 확인 |
 | Claude Code 세션 안에서 UnityMCP 도구 호출 | 미검수 | 등록 후 새 세션 필요 |
 | Windows 플레이어 빌드 | 미검수 | Step 0에서 빌드하지 않음 |
-| macOS 빌드 | 미검수 | 빌드 모듈 미설치 |
+| macOS 빌드 | 미검수 | 후속 단계로 보류, 빌드 모듈 미설치 |
 
 게임 코드가 없으므로 자동 테스트는 추가하거나 실행하지 않았습니다.
 
