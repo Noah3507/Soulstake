@@ -11,3 +11,4 @@
 | Git LFS 사용량 | 관찰 필요 | 에셋 추가 전 GitHub 한도 확인. 결제 변경은 승인 필요 |
 | Unity MCP의 Runtime 어셈블리 | 기술 부채 | `MCPForUnity.Runtime`은 플랫폼 제한이 없어 플레이어 빌드에 포함될 수 있음. **배포 빌드 이전에 반드시 검증**하고 포함되면 제외 |
 | Enter Play Mode 설정 | 확인 필요 | 템플릿 기본값이 Domain Reload 비활성. 코드 작성 시 static 상태 초기화 필요 |
+| Unity MCP 컴포넌트 조회 경고 | 관찰 필요 | v10.3.0에서 컴포넌트 조회 시 `TransformHandle` 직렬화 경고 1건 발생. 해당 속성만 건너뛰고 조회는 성공. 패키지 업데이트 검토 시 재확인 |

@@ -17,9 +17,23 @@
 | MCP로 임시 GameObject 생성, 확인, 삭제와 씬 보존 | 완료 | MCP 호출 |
 | 공통 언어, Git, PR 규칙 문서화 | 완료 | 파일 확인 |
 | Unity Cloud 연결 해제 (사용 중인 서비스 없음) | 완료 | 실행 확인 |
-| Claude Code 세션 안에서 UnityMCP 도구 호출 | 미검수 | 등록 후 새 세션 필요 |
+| Claude Code 세션 안에서 UnityMCP 도구 호출 | 완료 | 실행 확인 (아래 상세) |
+| README 간소화, 설정 안내를 [SETUP.md](SETUP.md)로 분리 | 완료 | 파일 확인 |
 | Windows 플레이어 빌드 | 미검수 | Step 0에서 빌드하지 않음 |
 | macOS 빌드 | 미검수 | 후속 단계로 보류, 빌드 모듈 미설치 |
+
+### Claude Code 세션의 UnityMCP 직접 호출 결과 (2026-12-22)
+
+별도 HTTP 요청 없이 세션에 등록된 MCP 도구와 리소스만 사용했습니다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 연결 대상 | Soulstake 인스턴스 1개 |
+| Editor | 6000.3.30f1, idle, 컴파일 및 Play 모드 아님 |
+| 활성 씬과 Hierarchy | `Assets/Scenes/SampleScene.unity`, 루트 2개 (Main Camera, Global Light 2D) |
+| Console | 검증 시작 시 오류와 경고 0건. 컴포넌트 조회 후 MCP 패키지 경고 1건 ([OPEN_ISSUES.md](OPEN_ISSUES.md)) |
+| 임시 GameObject | 생성, Transform과 SpriteRenderer 확인, 삭제 완료 |
+| 씬 보존 | 삭제 후 미저장 변경 표시가 남아 저장하지 않고 씬을 다시 열어 복원. Hierarchy 동일, 씬 파일 변경 없음 |
 
 게임 코드가 없으므로 자동 테스트는 추가하거나 실행하지 않았습니다.
 
