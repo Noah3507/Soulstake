@@ -197,11 +197,11 @@ namespace Soulstake.VisualNovel.Tests
             System.IO.Directory.CreateDirectory(folder);
             try
             {
-                Assert.IsNull(Soulstake.VisualNovel.Editor.VnLocalContent.FindTable(folder, "String"));
+                Assert.AreEqual(0, Soulstake.VisualNovel.Editor.VnLocalContent.FindTables(folder, "String").Length);
                 System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "x - String.csv"), "");
-                Assert.IsNotNull(Soulstake.VisualNovel.Editor.VnLocalContent.FindTable(folder, "String"));
+                Assert.AreEqual(1, Soulstake.VisualNovel.Editor.VnLocalContent.FindTables(folder, "String").Length);
                 System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "String.csv"), "");
-                Assert.IsNull(Soulstake.VisualNovel.Editor.VnLocalContent.FindTable(folder, "String"));
+                Assert.AreEqual(2, Soulstake.VisualNovel.Editor.VnLocalContent.FindTables(folder, "String").Length);
             }
             finally { System.IO.Directory.Delete(folder, true); }
         }
@@ -278,6 +278,53 @@ namespace Soulstake.VisualNovel.Tests
 
             TryLoad("s,1,show,a,L,,,,0,\ns,2,say,,,,a,t1,0,", out r, overlay);
             Assert.IsTrue(r.Has("overlay.nearby"));
+        }
+
+        private const string FlashBeside = "s,1,screen,,flash,0.2,,,0,\ns,2,say,,,,a,t1,0,\ns,3,say,,,,a,t2,0,\ns,4,screen,,flash,0.2,,,0,";
+
+        [TestCase("t1")]
+        [TestCase("t2")]
+        public void Overlay_PossiblyMigratedStaging_IsHeldUntilResolved(string anchor)
+        {
+            int Flashes(VnScenario x) => x.AllGroups.SelectMany(g => g.Commands).Count(c => c.Type == VnCmd.Screen);
+            var held = TryLoad(FlashBeside, out var r, anchor + ",,,,add,screen,,flash,0.2,0,q,approved");
+            Assert.AreEqual(2, Flashes(held), "원본만 한 번씩 실행한다.");
+            Assert.AreEqual(1, held.HeldCount);
+            Assert.AreEqual(VnSeverity.Warning, r.Issues.Single(i => i.Code == "overlay.nearby").Severity);
+
+            var repeated = TryLoad(FlashBeside, out r, anchor + ",,,,repeat,screen,,flash,0.2,0,q,approved");
+            Assert.AreEqual(3, Flashes(repeated), "반복이라고 적으면 실행한다.");
+            Assert.AreEqual(0, repeated.HeldCount);
+            Assert.IsFalse(r.Has("overlay.nearby"));
+
+            var migrated = TryLoad(FlashBeside, out r, anchor + ",,,,add,screen,,flash,0.2,0,q,rejected");
+            Assert.AreEqual(2, Flashes(migrated));
+            Assert.AreEqual(0, migrated.HeldCount);
+            Assert.IsEmpty(r.Issues.Where(i => i.Code.StartsWith("overlay.")));
+        }
+
+        [Test]
+        public void Overlay_NearlyTheSameStagingNextDoor_IsReportedButPlays()
+        {
+            var x = TryLoad(FlashBeside, out var r, "t1,,,,add,screen,,flash,0.5,0,q,approved");
+            Assert.IsTrue(r.Has("overlay.similar"));
+            Assert.AreEqual(0, x.HeldCount);
+            Assert.AreEqual(1, x.SimilarCount);
+            Assert.IsTrue(x.FindGroup("s", 2).Commands.Exists(c => c.Type == VnCmd.Screen));
+            // A different action next door is ordinary staging.
+            TryLoad("s,1,show,a,L,,,,0,\ns,2,say,,,,a,t1,0,", out r, "t1,,,,add,show,b,R,,0,q,approved\nt1,,,,add,expr,a,angry,,0,q,approved");
+            Assert.IsFalse(r.Has("overlay.similar") || r.Has("overlay.nearby"));
+        }
+
+        [Test]
+        public void Overlay_CountsUnapprovedRowsOnlyInExperimentalMode()
+        {
+            const string rows = "t1,,,,style,,,thought,,,q,proposed\nt1,,,,add,show,a,L,,0,q,proposed\nt2,,,,hide,,,,,,q,proposed\nt2,,,,add,show,b,R,,0,q,approved\n";
+            Assert.AreEqual(3, Load(TwoLines, rows, VnStagingMode.Experimental).ProposedCount);
+            Assert.AreEqual(0, Load(TwoLines, rows).ProposedCount);
+            Assert.AreEqual(0, Load(TwoLines, rows, VnStagingMode.SourceOnly).ProposedCount);
+            TryLoad("s,1,show,a,L,,,,0,\ns,2,say,,,,a,t1,0,", out var r, "t1,,,,add,show,a,L,,0,q,proposed");
+            Assert.IsTrue(r.Has("overlay.nearby"), "미승인 행도 미리 알려 준다.");
         }
 
         [Test]

@@ -74,7 +74,72 @@ namespace Soulstake.VisualNovel.Tests
         {
             const string rows = "s,1,bgm,m,2,,,,0,\ns,2,wait,,,,,,0,";
             Assert.AreEqual(2, StepOf(Play(rows)));
-            Assert.AreEqual(1, StepOf(Play(rows, config: new VnEngineConfig { AudioBlocksStep = true })));
+            Assert.AreEqual(1, StepOf(Play(rows, config: new VnEngineConfig { BgmBlocksStep = true })));
+        }
+
+        private static VnRunner PlayWithSound(string rows, VnEngineConfig config, System.Func<string, float> seconds)
+        {
+            var runner = new VnRunner(config) { SoundSeconds = seconds };
+            runner.Start(Load(rows));
+            return runner;
+        }
+
+        [Test]
+        public void Audio_StepBlockingIsSeparateForMusicAndEffects()
+        {
+            const string rows = "s,1,bgm,m,1,,,,0,\ns,1,sfx,x,,,,,0,\ns,2,wait,,,,,,0,";
+            float Leaves(VnEngineConfig config)
+            {
+                var r = PlayWithSound(rows, config, id => 2);
+                var t = 0;
+                for (; t < 500 && StepOf(r) == 1; t++) r.Tick(0.01f);
+                return t / 100f;
+            }
+            Assert.AreEqual(0, Leaves(new VnEngineConfig()));
+            Assert.AreEqual(1, Leaves(new VnEngineConfig { BgmBlocksStep = true }), 0.02f);
+            Assert.AreEqual(2, Leaves(new VnEngineConfig { SfxBlocksStep = true }), 0.02f);
+            Assert.AreEqual(0, Leaves(new VnEngineConfig { BgmHoldsDialogue = true, SfxHoldsDialogue = true }), "대사 지연 정책은 순번을 막지 않는다.");
+        }
+
+        [Test]
+        public void Audio_DialogueDelayIsSeparateFromStepBlocking()
+        {
+            const string sfx = "s,1,sfx,x,,,,,1,\ns,1,say,,,,a,t1,0,";
+            const string bgm = "s,1,bgm,m,1,,,,1,\ns,1,say,,,,a,t1,0,";
+            VnPhase After(string rows, float time, VnEngineConfig config)
+            {
+                var r = PlayWithSound(rows, config, id => 0.5f);
+                r.Run(time);
+                return r.Phase;
+            }
+            var hold = new VnEngineConfig { BgmHoldsDialogue = true, SfxHoldsDialogue = true };
+            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, new VnEngineConfig()), "기본 정책은 바뀌지 않는다.");
+            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, new VnEngineConfig { SfxBlocksStep = true }), "진행만 막고 대사는 바로 시작한다.");
+            Assert.AreEqual(VnPhase.HoldingDialogue, After(sfx, 0.48f, hold));
+            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.52f, hold));
+            Assert.AreEqual(VnPhase.HoldingDialogue, After(bgm, 0.98f, hold));
+            Assert.AreEqual(VnPhase.Typing, After(bgm, 1.02f, hold));
+            Assert.AreEqual(VnPhase.Typing, After(sfx.Replace(",1,\ns", ",0,\ns"), 0.01f, hold), "wait=0은 기다리지 않는다.");
+        }
+
+        [Test]
+        public void Audio_UnknownLengthNeverLeavesAStepWaiting()
+        {
+            const string rows = "s,1,sfx,x,,,,,1,\ns,1,say,,,,a,t1,0,";
+            var config = new VnEngineConfig { SfxBlocksStep = true, SfxHoldsDialogue = true };
+            foreach (var seconds in new System.Func<string, float>[] { null, id => 0, id => -1, id => float.NaN, id => float.PositiveInfinity })
+                Assert.AreEqual(VnPhase.Typing, PlayWithSound(rows, config, seconds).Phase);
+        }
+
+        [Test]
+        public void Audio_SeekDoesNotWaitForEarlierSounds()
+        {
+            var scenario = Load("s,1,sfx,x,,,,,0,\ns,2,bgm,m,3,,,,0,\ns,3,say,,,,a,t1,0,");
+            var r = new VnRunner(new VnEngineConfig { SfxBlocksStep = true, BgmBlocksStep = true }) { SoundSeconds = id => 9 };
+            Assert.IsTrue(r.TrySeek(scenario, scenario.FindGroup("s", 3), null, out _));
+            Assert.AreEqual(VnPhase.Typing, r.Phase);
+            Assert.IsFalse(r.EffectsRunning);
+            Assert.IsEmpty(r.TakeSounds());
         }
 
         // ---- Typing and input ----
@@ -209,6 +274,96 @@ namespace Soulstake.VisualNovel.Tests
             r.Advance();
             r.Run(1);
             Assert.AreEqual(0.72f, Light("a"));
+        }
+
+        [Test]
+        public void Dim_TakesTheHighlightTime()
+        {
+            const string cast = "s,1,show,a,L,,,,0,\ns,1,show,b,R,,,,0,\n";
+            VnRunner At2(string rows)
+            {
+                var r = Play(cast + rows);
+                while (StepOf(r) == 1) r.Tick(0.01f);
+                return r;
+            }
+            // wait=0: the line starts at once, but the step still belongs to the running effect.
+            var together = At2("s,2,dim,b,on,,,,0,\ns,2,say,,,,a,t1,0,");
+            Assert.AreEqual(VnPhase.Typing, together.Phase);
+            Assert.IsTrue(together.EffectsRunning);
+            // wait=1: the line starts when the change is complete.
+            var held = At2("s,2,dim,b,on,,,,1,\ns,2,say,,,,a,t1,0,");
+            Assert.AreEqual(VnPhase.HoldingDialogue, held.Phase);
+            held.Run(0.1f);
+            Assert.AreEqual(VnPhase.HoldingDialogue, held.Phase);
+            held.Run(0.03f);
+            Assert.AreEqual(VnPhase.Typing, held.Phase);
+            Assert.AreEqual(0.72f, held.State.Find("b").Brightness.Value, 0.001f);
+            // On its own it plays out before the next step.
+            var alone = At2("s,2,dim,b,on,,,,0,\ns,3,wait,,,,,,0,");
+            alone.Run(0.1f);
+            Assert.AreEqual(2, StepOf(alone));
+            alone.Run(0.03f);
+            Assert.AreEqual(3, StepOf(alone));
+            // Nothing to change, nothing to wait for.
+            Assert.AreEqual(4, StepOf(At3("s,2,dim,b,on,,,,0,\ns,3,dim,b,on,,,,1,\ns,4,wait,,,,,,0,")));
+
+            VnRunner At3(string rows)
+            {
+                var r = At2(rows);
+                r.Run(0.13f);
+                return r;
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Seek_GivesTheSameBrightnessAsPlayback(bool keepDialogue)
+        {
+            var scenario = Load("s,1,show,a,L,,,,0,\ns,1,show,b,R,,,,0,\ns,1,dim,b,on,,,,0,\ns,1,say,,,,a,t1,0,\ns,2,bg,x,cut,,,,0,\ns,3,dim,b,off,,,,0,\ns,4,wait,,,,,,0,");
+            var config = new VnEngineConfig { KeepDialogueDuringEffectSteps = keepDialogue };
+            var played = new VnRunner(config);
+            played.Start(scenario);
+            for (var i = 0; i < 10 && StepOf(played) < 4; i++)
+            {
+                played.Run(0.5f);
+                played.Advance();
+            }
+            played.Run(1);
+            var sought = new VnRunner(config);
+            Assert.IsTrue(sought.TrySeek(scenario, scenario.FindGroup("s", 4), null, out _));
+            Assert.AreEqual(4, StepOf(played));
+            Assert.AreEqual(keepDialogue ? 0.72f : 1, played.State.Find("b").Brightness.Value, 0.001f);
+            Assert.AreEqual(played.State.Find("b").Brightness.Value, sought.State.Find("b").Brightness.Value, 0.001f);
+        }
+
+        [Test]
+        public void DimOff_GoesStraightToTheAutomaticHighlight()
+        {
+            const string start = "s,1,show,a,L,,,,0,\ns,1,show,b,R,,,,0,\ns,1,dim,b,on,,,,0,\ns,1,say,,,,a,t1,0,\n";
+            // The speaker is already someone else: b must not light up in between.
+            foreach (var wait in new[] { "0", "1" })
+            {
+                var r = Play(start + $"s,2,dim,b,off,,,,{wait},\ns,2,say,,,,a,t2,0,\ns,3,say,,,,b,t3,0,");
+                r.Run(1);
+                r.Advance();
+                for (var i = 0; i < 50; i++)
+                {
+                    r.Tick(0.01f);
+                    Assert.AreEqual(0.72f, r.State.Find("b").Brightness.Value, 0.001f);
+                }
+                r.Run(1);
+                r.Advance();
+                r.Run(0.2f);
+                Assert.AreEqual(1, r.State.Find("b").Brightness.Value, "해제 뒤에는 화자를 따라 밝아진다.");
+            }
+            // Released on the released character's own line, wait=1 holds until it is bright.
+            var own = Play(start + "s,2,dim,b,off,,,,1,\ns,2,say,,,,b,t2,0,");
+            own.Run(1);
+            own.Advance();
+            Assert.AreEqual(VnPhase.HoldingDialogue, own.Phase);
+            own.Run(0.13f);
+            Assert.AreEqual(VnPhase.Typing, own.Phase);
+            Assert.AreEqual(1, own.State.Find("b").Brightness.Value, 0.001f);
         }
 
         [Test]

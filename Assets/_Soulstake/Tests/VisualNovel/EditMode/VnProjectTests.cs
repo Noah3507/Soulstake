@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Soulstake.VisualNovel.Editor;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Soulstake.VisualNovel.Tests
 {
@@ -84,6 +85,69 @@ namespace Soulstake.VisualNovel.Tests
             finally
             {
                 AssetDatabase.DeleteAsset(Temp);
+            }
+        }
+
+        [Test]
+        public void LocalSync_NeverPlaysAnOldCopyWhenOriginalsAreUnavailable()
+        {
+            var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            var moved = source + "_moved";
+            var content = Temp + "/LocalContent.asset";
+            AssetDatabase.CreateFolder(Path.GetDirectoryName(Temp), Path.GetFileName(Temp));
+            VnContent Synced(int copied)
+            {
+                Assert.AreEqual(copied, VnLocalContent.Sync(source, Temp));
+                return AssetDatabase.LoadAssetAtPath<VnContent>(content);
+            }
+            void Blocked(string code)
+            {
+                var report = new VnReport();
+                Assert.IsNull(Synced(0).Load(VnStagingMode.Approved, report));
+                Assert.AreEqual(code, report.Issues.Single().Code);
+                Assert.IsTrue(File.Exists(Temp + "/Tables/String.csv"), "이전 사본은 지우지 않는다.");
+            }
+            void Write(string name, string text) => File.WriteAllText(Path.Combine(source, name), text);
+            try
+            {
+                // A fresh clone: no originals and no copy.
+                Assert.IsNull(Synced(0));
+
+                Directory.CreateDirectory(source);
+                Write("x - Scenario.csv", VnTestData.Header + "s,1,say,,,,a,t1,0,");
+                Write("x - String.csv", VnTestData.Strings);
+                Write("x - Character.csv", VnTestData.Characters);
+                Assert.IsNotNull(Synced(3).Load(VnStagingMode.Approved, new VnReport()));
+                Assert.IsNotNull(Synced(0).Load(VnStagingMode.Approved, new VnReport()));
+
+                LogAssert.ignoreFailingMessages = true;
+                Directory.Move(source, moved);
+                Blocked("source.folder");
+                Directory.Move(moved, source);
+                Assert.IsNotNull(Synced(0).Load(VnStagingMode.Approved, new VnReport()), "원본이 돌아오면 다시 재생한다.");
+
+                File.Move(Path.Combine(source, "x - String.csv"), Path.Combine(source, "kept.txt"));
+                Blocked("source.missing");
+                File.Move(Path.Combine(source, "kept.txt"), Path.Combine(source, "x - String.csv"));
+
+                foreach (var copy in new[] { "String.csv", "x - String (1).csv", "x - String - 복사본.csv", "x - String - Copy.csv" })
+                {
+                    Write(copy, VnTestData.Strings);
+                    Blocked("source.duplicate");
+                    File.Delete(Path.Combine(source, copy));
+                }
+
+                using (new FileStream(Path.Combine(source, "x - String.csv"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Blocked("source.unreadable");
+
+                Write("x - String.csv", VnTestData.Strings.Replace("하나둘셋", "바뀐 문장"));
+                Assert.AreEqual("바뀐 문장", Synced(1).Load(VnStagingMode.Approved, new VnReport()).Strings["t1"]);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(Temp);
+                if (Directory.Exists(source)) Directory.Delete(source, true);
+                if (Directory.Exists(moved)) Directory.Delete(moved, true);
             }
         }
 

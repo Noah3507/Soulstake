@@ -309,6 +309,65 @@ namespace Soulstake.VisualNovel.Tests
         }
 
         [UnityTest]
+        public IEnumerator SoundEffect_CanHoldTheDialogueForItsRealLength()
+        {
+            var engine = _player.Settings.Engine;
+            try
+            {
+                engine.SfxHoldsDialogue = true;
+                foreach (var id in new[] { "sfx_click", "sfx_without_a_file" })
+                {
+                    var seconds = VnAudioView.SfxSeconds(id, _sample.Catalog, _player.Settings);
+                    Assert.Greater(seconds, 0, "파일이 없으면 임시 음원의 길이를 쓴다.");
+                    _player.Play(Inline($"s,1,sfx,{id},,,,,1,\ns,1,say,,,,nar,t1,0,"), _sample.Catalog);
+                    Assert.AreEqual(VnPhase.HoldingDialogue, Runner.Phase);
+                    for (var t = 0f; t < seconds + 0.02f; t += 0.01f) _player.Step(0.01f);
+                    Assert.AreNotEqual(VnPhase.HoldingDialogue, Runner.Phase);
+                }
+            }
+            finally { engine.SfxHoldsDialogue = false; }
+            yield return null;
+        }
+
+        private VnContent Content(string rows, string overlay)
+        {
+            var content = ScriptableObject.CreateInstance<VnContent>();
+            content.Scenario = new TextAsset("scene,step,cmd,target,arg1,arg2,speaker,text,wait,memo\n" + rows);
+            content.Strings = new TextAsset("id,ko\nn_a,가\nt1,하나\nt2,둘\n");
+            content.Characters = new TextAsset("id,name_string_id,default_slot\na,n_a,L\n");
+            content.Overlay = new TextAsset("anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n" + overlay);
+            content.Catalog = _sample.Catalog;
+            return content;
+        }
+
+        [UnityTest]
+        public IEnumerator Notice_IsVisibleWithThePanelClosed()
+        {
+            _panel.SetOpen(false);
+            Assert.IsNull(_panel.Notice, "기본 재생에는 표시하지 않는다.");
+
+            var staged = Content("s,1,say,,,,a,t1,0,\ns,2,say,,,,a,t2,0,", "t1,,,,style,,,thought,,,q,proposed\n");
+            _panel.Open(staged, VnStagingMode.Experimental);
+            StringAssert.Contains("미승인 연출 1건", _panel.Notice);
+            _panel.Restart();
+            StringAssert.Contains("미승인 연출 1건", _panel.Notice);
+            _panel.Open(staged, VnStagingMode.Approved);
+            Assert.IsNull(_panel.Notice);
+            Assert.AreEqual(VnTextStyle.Normal, Runner.State.Dialogue.Style);
+
+            _panel.Open(Content("s,1,screen,,flash,,,,0,\ns,2,say,,,,a,t1,0,", "t1,,,,add,screen,,flash,,0,q,approved\n"), VnStagingMode.Approved);
+            StringAssert.Contains("보류된 연출 1건", _panel.Notice);
+
+            var blocked = Content("s,1,say,,,,a,t1,0,", "");
+            blocked.SourceProblems.Add(new VnSourceProblem { Code = "source.folder", Table = "", Message = "없음" });
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("source.folder"));
+            _panel.Open(blocked, VnStagingMode.Approved);
+            Assert.AreEqual(VnStatus.Idle, Runner.Status);
+            StringAssert.Contains("재생하지 않습니다", _panel.Notice);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Fault_IsLoggedWithItsRowAndReported()
         {
             var broken = Inline("s,1,hide,a,,,,,0,\ns,2,jump,s,,,,,0,");
@@ -367,7 +426,7 @@ namespace Soulstake.VisualNovel.Tests
         public IEnumerator LocalScenario_PlaysToTheEnd([Values] VnStagingMode mode)
         {
             var local = VnContent.LocalContentProvider?.Invoke();
-            if (local == null) Assert.Ignore("로컬 시나리오가 없습니다.");
+            if (local == null || local.SourceProblems.Count > 0) Assert.Ignore("로컬 시나리오 원본을 쓸 수 없습니다.");
             _panel.Open(local, mode);
             Assert.IsNotNull(_panel.Scenario, "로컬 시나리오에 데이터 오류가 있습니다.");
             _results.Clear();
