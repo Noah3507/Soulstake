@@ -13,7 +13,7 @@ namespace Soulstake.VisualNovel
     public enum VnTransition { Cut, Fade, Wipe, Noise, Shutter }
     public enum VnScreenEffect { FadeIn, FadeOut, Flash }
 
-    /// <summary>How a line is presented. Assigned by staging data, never inferred from memo text.</summary>
+    /// <summary>How a line is presented. Thought comes from the memo marker of the authoring guide, the rest from staging data.</summary>
     public enum VnTextStyle { Normal, Thought, News, Sound, Poem, Caption }
 
     /// <summary>A validated command. Only the fields relevant to <see cref="Type"/> are filled.</summary>

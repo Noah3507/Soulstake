@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Soulstake.VisualNovel
 {
@@ -150,8 +151,33 @@ namespace Soulstake.VisualNovel
                 }
                 var command = parser.Parse(row, scene.Id, stepText);
                 if (command != null) previous.Commands.Add(command);
+                ReadThoughtMemo(row, command, scenario, table.Name, report);
             }
             foreach (var scene in scenario.Scenes) scene.Groups.Sort((a, b) => a.Step.CompareTo(b.Step));
+        }
+
+        /// <summary>
+        /// The authoring guide marks inner thoughts with this word at the start of the memo. It is the only memo with
+        /// a defined meaning; everything else in the column is a note for people and is never executed.
+        /// </summary>
+        private const string ThoughtMemo = "속마음";
+        private static readonly Regex ThoughtMemoFormat = new Regex("^" + ThoughtMemo + @"\s*($|[.,\n])", RegexOptions.CultureInvariant);
+
+        private static void ReadThoughtMemo(CsvRow row, VnCommand command, VnScenario scenario, string file, VnReport report)
+        {
+            var memo = row["memo"].Trim();
+            if (command == null || !memo.Contains(ThoughtMemo)) return;
+            void Warn(string code, string message) =>
+                report.Add(VnSeverity.Warning, code, file, row.Number, message, row["scene"], row["step"], command.TextId);
+
+            if (command.Type != VnCmd.Say || !ThoughtMemoFormat.IsMatch(memo))
+            {
+                Warn("memo.thought", "속마음 표시로 처리하지 않았습니다. 대사 행의 메모를 '속마음' 또는 '속마음. 추가 메모' 형식으로 적어 주세요.");
+                return;
+            }
+            command.Style = VnTextStyle.Thought;
+            if (scenario.Strings.TryGetValue(command.TextId, out var text) && text.StartsWith("(") && text.EndsWith(")"))
+                Warn("text.thought", "속마음 문장은 괄호 없이 적습니다.");
         }
 
         /// <summary>Leaving a slot comes before taking it, and appearing comes before changing the look.</summary>

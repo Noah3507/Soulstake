@@ -39,17 +39,19 @@ namespace Soulstake.VisualNovel
         [Min(0)] public float PoemAutoLineSeconds = 1.5f;
         [Min(0)] public float PoemFadeOutSeconds = 0.5f;
 
-        [Header("Policies pending a planning decision")]
+        [Header("wait=1 on audio rows. The guide makes no exception for sound")]
+        [Tooltip("The dialogue of the same step starts after the bgm fade.")]
+        public bool BgmHoldsDialogue = true;
+        [Tooltip("The dialogue of the same step starts after the sound has ended.")]
+        public bool SfxHoldsDialogue = true;
+
+        [Header("Behaviour the source documents do not define")]
         [Tooltip("Input while an effect is running may finish the text, but never advances.")]
         public bool CompleteTypingDuringEffects = true;
         [Tooltip("The next step waits until the bgm fade ends.")]
         public bool BgmBlocksStep;
         [Tooltip("The next step waits until the sound effect has played to its end.")]
         public bool SfxBlocksStep;
-        [Tooltip("wait=1 on a bgm row delays the dialogue of the same step until the fade ends.")]
-        public bool BgmHoldsDialogue;
-        [Tooltip("wait=1 on an sfx row delays the dialogue of the same step until the sound ends.")]
-        public bool SfxHoldsDialogue;
         [Tooltip("dim on = darkened. Turn off if planning defines on as highlighted.")]
         public bool DimOnMeansDarkened = true;
         public bool ClearCgOnSceneChange = true;

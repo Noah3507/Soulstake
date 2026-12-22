@@ -164,6 +164,35 @@ namespace Soulstake.VisualNovel.Tests
             foreach (var issue in r.Issues) StringAssert.DoesNotContain("비밀", issue.ToString());
         }
 
+        [TestCase("속마음", true)]
+        [TestCase(" 속마음 ", true)]
+        [TestCase("속마음. 한 줄씩 표시", true)]
+        [TestCase("속마음이 아님", false)]
+        [TestCase("이 줄은 속마음", false)]
+        [TestCase("화면을 살짝 확대", false)]
+        [TestCase("", false)]
+        public void ThoughtMemo_IsTheOnlyMemoWithAMeaning(string memo, bool thought)
+        {
+            var rows = $"s,1,say,,,,a,t1,0,{memo}\ns,2,say,,,,a,t2,0,";
+            foreach (VnStagingMode mode in System.Enum.GetValues(typeof(VnStagingMode)))
+            {
+                var x = TryLoad(rows, out var r, mode: mode);
+                Assert.AreEqual(thought ? VnTextStyle.Thought : VnTextStyle.Normal, x.FindGroup("s", 1).Say.Style);
+                Assert.AreEqual(VnTextStyle.Normal, x.FindGroup("s", 2).Say.Style);
+                Assert.AreEqual(!thought && memo.Contains("속마음"), r.Has("memo.thought"), "비슷하지만 형식이 다르면 알려 준다.");
+                Assert.AreEqual(1, x.FindGroup("s", 1).Commands.Count, "메모로 명령을 만들지 않는다.");
+            }
+        }
+
+        [Test]
+        public void ThoughtMemo_ReportsWrongRowAndBrackets()
+        {
+            TryLoad("s,1,wait,,1,,,,0,속마음", out var r);
+            Assert.IsTrue(r.Has("memo.thought"));
+            TryLoad("s,1,say,,,,a,x,0,속마음", out r, strings: Strings + "x,(괄호 문장)\n");
+            Assert.IsTrue(r.Has("text.thought"));
+        }
+
         [Test]
         public void RowOrderInsideAStep_DoesNotMatter()
         {

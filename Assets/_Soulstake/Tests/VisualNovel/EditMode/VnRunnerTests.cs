@@ -112,9 +112,11 @@ namespace Soulstake.VisualNovel.Tests
                 r.Run(time);
                 return r.Phase;
             }
-            var hold = new VnEngineConfig { BgmHoldsDialogue = true, SfxHoldsDialogue = true };
-            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, new VnEngineConfig()), "기본 정책은 바뀌지 않는다.");
-            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, new VnEngineConfig { SfxBlocksStep = true }), "진행만 막고 대사는 바로 시작한다.");
+            var hold = new VnEngineConfig();
+            var ignore = new VnEngineConfig { BgmHoldsDialogue = false, SfxHoldsDialogue = false };
+            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, ignore));
+            Assert.AreEqual(VnPhase.Typing, After(bgm, 0.01f, ignore));
+            Assert.AreEqual(VnPhase.Typing, After(sfx, 0.01f, new VnEngineConfig { SfxBlocksStep = true, SfxHoldsDialogue = false }), "진행만 막고 대사는 바로 시작한다.");
             Assert.AreEqual(VnPhase.HoldingDialogue, After(sfx, 0.48f, hold));
             Assert.AreEqual(VnPhase.Typing, After(sfx, 0.52f, hold));
             Assert.AreEqual(VnPhase.HoldingDialogue, After(bgm, 0.98f, hold));

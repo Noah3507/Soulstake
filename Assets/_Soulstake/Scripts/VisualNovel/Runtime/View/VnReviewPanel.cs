@@ -106,7 +106,9 @@ namespace Soulstake.VisualNovel
             if (_scenario.SimilarCount > 0) counts.Add($"중복 의심 연출 {_scenario.SimilarCount}건");
             var held = counts.Count > 0 ? string.Join(", ", counts) + ", F1에서 확인" : null;
             if (_mode != VnStagingMode.Experimental) return held;
-            var text = $"실험 모드: 미승인 연출 {_scenario.ProposedCount}건 포함, 검수 기준 아님";
+            var text = _scenario.ProposedCount > 0
+                ? $"실험 모드: 미승인 연출 {_scenario.ProposedCount}건 포함, 검수 기준 아님"
+                : "실험 모드: 등록된 미승인 연출 없음";
             return held == null ? text : text + "\n" + held;
         }
 

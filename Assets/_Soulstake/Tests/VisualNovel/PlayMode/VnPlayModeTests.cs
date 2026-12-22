@@ -311,21 +311,16 @@ namespace Soulstake.VisualNovel.Tests
         [UnityTest]
         public IEnumerator SoundEffect_CanHoldTheDialogueForItsRealLength()
         {
-            var engine = _player.Settings.Engine;
-            try
+            Assert.IsTrue(_player.Settings.Engine.SfxHoldsDialogue && _player.Settings.Engine.BgmHoldsDialogue, "가이드의 wait=1 규칙이 기본이다.");
+            foreach (var id in new[] { "sfx_click", "sfx_without_a_file" })
             {
-                engine.SfxHoldsDialogue = true;
-                foreach (var id in new[] { "sfx_click", "sfx_without_a_file" })
-                {
-                    var seconds = VnAudioView.SfxSeconds(id, _sample.Catalog, _player.Settings);
-                    Assert.Greater(seconds, 0, "파일이 없으면 임시 음원의 길이를 쓴다.");
-                    _player.Play(Inline($"s,1,sfx,{id},,,,,1,\ns,1,say,,,,nar,t1,0,"), _sample.Catalog);
-                    Assert.AreEqual(VnPhase.HoldingDialogue, Runner.Phase);
-                    for (var t = 0f; t < seconds + 0.02f; t += 0.01f) _player.Step(0.01f);
-                    Assert.AreNotEqual(VnPhase.HoldingDialogue, Runner.Phase);
-                }
+                var seconds = VnAudioView.SfxSeconds(id, _sample.Catalog, _player.Settings);
+                Assert.Greater(seconds, 0, "파일이 없으면 임시 음원의 길이를 쓴다.");
+                _player.Play(Inline($"s,1,sfx,{id},,,,,1,\ns,1,say,,,,nar,t1,0,"), _sample.Catalog);
+                Assert.AreEqual(VnPhase.HoldingDialogue, Runner.Phase);
+                for (var t = 0f; t < seconds + 0.02f; t += 0.01f) _player.Step(0.01f);
+                Assert.AreNotEqual(VnPhase.HoldingDialogue, Runner.Phase);
             }
-            finally { engine.SfxHoldsDialogue = false; }
             yield return null;
         }
 
@@ -353,6 +348,9 @@ namespace Soulstake.VisualNovel.Tests
             StringAssert.Contains("미승인 연출 1건", _panel.Notice);
             _panel.Open(staged, VnStagingMode.Approved);
             Assert.IsNull(_panel.Notice);
+            _panel.Open(Content("s,1,say,,,,a,t1,0,속마음", ""), VnStagingMode.Experimental);
+            StringAssert.Contains("미승인 연출 없음", _panel.Notice);
+            _panel.Open(staged, VnStagingMode.Approved);
             Assert.AreEqual(VnTextStyle.Normal, Runner.State.Dialogue.Style);
 
             _panel.Open(Content("s,1,screen,,flash,,,,0,\ns,2,say,,,,a,t1,0,", "t1,,,,add,screen,,flash,,0,q,approved\n"), VnStagingMode.Approved);

@@ -166,9 +166,6 @@ namespace Soulstake.VisualNovel
 
             if (c.HoldsDialogue && (type == VnCmd.Say || type == VnCmd.Choice || type == VnCmd.Jump || c.IsClickWait))
                 Fail("wait.meaningless", "이 명령에는 wait=1을 쓸 수 없습니다. 효과 행에만 적용됩니다.");
-            if (c.HoldsDialogue && (type == VnCmd.Bgm || type == VnCmd.Sfx))
-                _report.Add(VnSeverity.Warning, "wait.audio", _file, row.Number,
-                    "소리 명령의 wait=1 의미는 기획 미확정입니다. 엔진 정책 값에 따라 처리합니다.", scene, step);
 
             return _ok ? c : null;
         }

@@ -29,11 +29,11 @@ MonoBehaviour:
     PoemLineFadeSeconds: 0
     PoemAutoLineSeconds: 1.5
     PoemFadeOutSeconds: 0.5
+    BgmHoldsDialogue: 1
+    SfxHoldsDialogue: 1
     CompleteTypingDuringEffects: 1
     BgmBlocksStep: 0
     SfxBlocksStep: 0
-    BgmHoldsDialogue: 0
-    SfxHoldsDialogue: 0
     DimOnMeansDarkened: 1
     ClearCgOnSceneChange: 1
     SceneChangeCharacterFadeSeconds: 0
