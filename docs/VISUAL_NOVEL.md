@@ -1,0 +1,94 @@
+# 비주얼노벨 시스템
+
+표 데이터로 재생하는 비주얼노벨 엔진의 구조와 사용법입니다. 실제 시나리오의 내용은 이 문서에 적지 않습니다.
+
+## 실행
+
+1. `Assets/_Soulstake/Scenes/VisualNovel/VnReview.unity`를 엽니다.
+2. Play를 누릅니다. 로컬 시나리오가 있으면 그것을, 없으면 공개 샘플을 재생합니다.
+
+| 조작 | 동작 |
+| --- | --- |
+| 화면 클릭, Space, Enter | 타이핑 중이면 글자 완성, 완성된 뒤에는 다음으로 진행 |
+| 선택지 클릭 | 분기 선택 |
+| F1 또는 오른쪽 위 버튼 | 검수 패널 열기와 닫기 |
+
+검수 패널에서 처음부터 재생, 장면과 구간 바로가기, 연출 모드 전환, 현재 장면과 순번, 데이터 검증 결과를 확인합니다.
+
+| 연출 모드 | 재생 내용 |
+| --- | --- |
+| 원본만 | Scenario, String, Character |
+| 원본 + 승인 연출 (기본) | 원본과 `approved` 연출 |
+| [실험] 미승인 제안 포함 | `proposed` 연출까지 포함. 검수 기준으로 쓰지 않음 |
+
+## 구조
+
+```
+CSV → CsvTable → VnScenarioLoader(검증, Overlay 병합) → VnScenario → VnRunner(상태) → 화면, 소리
+```
+
+| 위치 | 역할 |
+| --- | --- |
+| `Scripts/VisualNovel/Runtime/Data` | CSV 파싱, 명령 해석, 검증, 연출 데이터 |
+| `Scripts/VisualNovel/Runtime/Engine` | 시간과 입력을 받아 상태를 바꾸는 실행기 |
+| `Scripts/VisualNovel/Runtime/View` | 상태를 그리는 화면, 소리, 입력, 검수 패널 |
+| `Scripts/VisualNovel/Editor` | 로컬 시나리오 동기화, 카탈로그 생성 |
+| `Data/VisualNovel/VnSettings.asset` | 속도, 색, 글자 크기, 위치, 미확정 정책 값 |
+| `Prefabs/VisualNovel/VnPlayer.prefab` | 게임에 넣는 플레이어 |
+| `Prefabs/VisualNovel/VnReview.prefab` | 플레이어에 검수 패널을 더한 프리팹 |
+
+`VnRunner`가 시간과 상태를 모두 관리하고 화면은 매 프레임 상태를 읽어 그립니다. 연출 콜백이 없어 재시작이나 취소 뒤에 이전 재생이 끼어들지 않습니다.
+
+## 다른 시스템에서 사용
+
+```csharp
+var report = new VnReport();
+var scenario = content.Load(VnStagingMode.Approved, report); // 오류가 있으면 null
+player.Finished += result => { /* result.Status, LastScene, Choices */ };
+player.Play(scenario, content.Catalog);
+player.Clear(); // 마지막 화면을 지울 때
+```
+
+## 실제 시나리오 연결
+
+1. 원본 CSV를 `_private/scenario/`에 둡니다. 파일 이름은 `Scenario.csv` 또는 `아무 이름 - Scenario.csv` 형식이며 String, Character도 같습니다.
+2. 메뉴 **Soulstake > Visual Novel > Sync Local Scenario**를 실행합니다. Play를 누를 때도 바뀐 표를 자동으로 가져옵니다.
+3. **Validate Local Scenario**로 검증하면 `_private/reports/`에 보고서가 생깁니다.
+
+원본은 읽기만 합니다. 사본과 연출 데이터는 Git에서 제외된 `Assets/_LocalOnly/VN/`에 있습니다.
+
+## 연출 데이터 (Overlay.csv)
+
+| 컬럼 | 설명 |
+| --- | --- |
+| `anchor_text` | 기준 대사 ID. 순번이 바뀌어도 따라감 |
+| `anchor_scene`, `anchor_step` | 같은 대사가 여러 번 나올 때의 범위. 대사가 없는 순번은 둘 다 필수 |
+| `expect_cmd` | 기준 순번에 있어야 할 명령. `bg` 또는 `bg:대상` |
+| `op` | `add` 연출 추가, `style` 대사 표현 지정, `hide` 대사 비표시 |
+| `cmd` ~ `wait` | `add`는 Scenario와 같은 규칙. `style`은 `arg1`에 유형 |
+| `qa_ref` | 근거가 되는 요구사항 번호 |
+| `status` | `proposed`, `approved`, `rejected` |
+
+대사 표현 유형은 `normal`, `thought`, `news`, `sound`, `poem`, `caption`입니다. 원본에 같은 연출이 이관되면 중복 실행하지 않고 알려 줍니다.
+
+## 그림과 소리 교체
+
+카탈로그 에셋이 있는 폴더에 ID와 같은 이름으로 파일을 넣습니다. 코드와 시나리오는 고치지 않습니다.
+
+| 종류 | 경로 |
+| --- | --- |
+| 배경, CG | `Background/ID.png`, `Cg/ID.png` |
+| 인물 | `Character/인물ID/표정.png` |
+| 배경음, 효과음 | `Bgm/ID.wav`, `Sfx/ID.wav` |
+
+- 임시 파일은 이름 앞에 `TODO_`를 붙입니다. 정식 파일을 넣으면 자동으로 우선합니다.
+- 파일이 없으면 `TODO_ID`가 적힌 임시 화면이 나옵니다.
+- 같은 ID의 파일이 둘 이상이면 고르지 않고 경고합니다.
+- 인물의 크기와 위치는 카탈로그의 `Placements`에서 조정합니다.
+- Play를 누를 때 자동으로 갱신하며, **Rebuild Resource Catalogs** 메뉴로도 갱신합니다.
+
+미승인 아트는 `Assets/_LocalOnly/VN/` 아래에만 둡니다.
+
+## 테스트
+
+Test Runner에서 EditMode와 PlayMode를 실행합니다. 테스트는 합성 데이터를 사용하며, 로컬 시나리오가 있을 때만 전체 재생 테스트가 추가로 실행됩니다.
