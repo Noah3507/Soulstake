@@ -106,8 +106,9 @@ namespace Soulstake.VisualNovel
             {
                 if (State.Dialogue.Style == VnTextStyle.Poem)
                 {
-                    if (EffectsRunning) return VnAdvance.Ignored;
-                    RevealPoemLine();
+                    if (EffectsRunning || _config.PoemMode == VnPoemMode.Auto) return VnAdvance.Ignored;
+                    if (LastPoemLineShown) CompletePoem();
+                    else RevealPoemLine();
                     return VnAdvance.CompletedText;
                 }
                 if (EffectsRunning && !_config.CompleteTypingDuringEffects) return VnAdvance.Ignored;
@@ -117,7 +118,7 @@ namespace Soulstake.VisualNovel
             if (!ReadyForInput) return VnAdvance.Ignored;
 
             var dialogue = State.Dialogue;
-            if (Group.Say != null && dialogue.Style == VnTextStyle.Poem && _config.PoemFadeOutSeconds > 0)
+            if (Group.Say != null && dialogue.Style == VnTextStyle.Poem && !dialogue.UsesBox && _config.PoemFadeOutSeconds > 0)
             {
                 dialogue.Alpha.To(0, _config.PoemFadeOutSeconds);
                 Phase = VnPhase.ClosingText;
@@ -466,6 +467,7 @@ namespace Soulstake.VisualNovel
             d.SpeakerName = _scenario.SpeakerName(say.Speaker);
             d.Text = _scenario.Strings[say.TextId];
             d.Style = say.Style;
+            d.UsesBox = say.Style == VnTextStyle.Poem ? _config.PoemInDialogueBox : say.Style != VnTextStyle.Caption;
             d.NewestLineStart = 0;
             d.Alpha.Set(1);
             d.LineAlpha.Set(1);
@@ -500,9 +502,13 @@ namespace Soulstake.VisualNovel
             var d = State.Dialogue;
             if (d.Style == VnTextStyle.Poem)
             {
-                if (_config.PoemMode != VnPoemMode.Auto) return;
                 _lineTimer += dt;
-                if (_lineTimer >= _config.PoemAutoLineSeconds) RevealPoemLine();
+                if (LastPoemLineShown)
+                {
+                    if (d.LineAlpha.Done) CompletePoem();
+                }
+                else if (_config.PoemMode == VnPoemMode.Auto
+                         && _lineTimer >= _config.PoemLineFadeSeconds + _config.PoemLineHoldSeconds - Epsilon) RevealPoemLine();
                 return;
             }
             _typed += dt;
@@ -523,8 +529,15 @@ namespace Soulstake.VisualNovel
                 break;
             }
             d.LineAlpha.Start(0, 1, _config.PoemLineFadeSeconds);
-            if (_units.Length > 0 && d.VisibleCharacters < _units[_units.Length - 1]) return;
-            d.Complete = true;
+            if (LastPoemLineShown && d.LineAlpha.Done) CompletePoem();
+        }
+
+        private bool LastPoemLineShown => _units.Length == 0 || State.Dialogue.VisibleCharacters >= _units[_units.Length - 1];
+
+        private void CompletePoem()
+        {
+            State.Dialogue.LineAlpha.Finish();
+            State.Dialogue.Complete = true;
             if (Phase == VnPhase.Typing) AfterText();
         }
 

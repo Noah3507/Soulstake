@@ -25,10 +25,11 @@ MonoBehaviour:
     SecondsPerShake: 0.08
     HighlightSeconds: 0.12
     DimmedBrightness: 0.72
-    PoemMode: 0
-    PoemLineFadeSeconds: 0
-    PoemAutoLineSeconds: 1.5
-    PoemFadeOutSeconds: 0.5
+    PoemMode: 1
+    PoemLineFadeSeconds: 1
+    PoemLineHoldSeconds: 1.5
+    PoemInDialogueBox: 1
+    PoemFadeOutSeconds: 0
     BgmHoldsDialogue: 1
     SfxHoldsDialogue: 1
     CompleteTypingDuringEffects: 1

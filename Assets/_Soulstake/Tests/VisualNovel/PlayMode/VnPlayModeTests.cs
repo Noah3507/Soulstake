@@ -106,9 +106,12 @@ namespace Soulstake.VisualNovel.Tests
         public IEnumerator Poem_Caption_And_Dialogue_UseTheirOwnSurfaces()
         {
             Skip(0.3f);
-            Assert.IsTrue(Stage.Text.PoemVisible);
-            Assert.IsFalse(Stage.Text.BoxVisible);
+            Assert.AreEqual(VnTextStyle.Poem, Runner.State.Dialogue.Style);
+            Assert.IsTrue(Stage.Text.BoxVisible, "포엠은 대사창 안에 표시한다.");
+            Assert.IsFalse(Stage.Text.PoemVisible);
             Assert.AreEqual(1, Stage.Cover.color.a);
+            Skip(4);
+            Assert.IsTrue(Runner.ReadyForInput);
             Advance();
             Skip(2);
             Assert.AreEqual("room", Runner.Group.Scene.Id);
@@ -120,6 +123,41 @@ namespace Soulstake.VisualNovel.Tests
             Skip(2);
             Assert.IsTrue(Stage.Text.BoxVisible);
             Assert.AreEqual(_panel.Scenario.Strings["name_aru"], Stage.Text.Name.text);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Poem_FadesInLineByLineInsideTheBox([Values] bool inBox)
+        {
+            var engine = _player.Settings.Engine;
+            try
+            {
+                engine.PoemInDialogueBox = inBox;
+                _panel.Restart();
+                while (Runner.State.Dialogue.Style != VnTextStyle.Poem) _player.Step(0.01f);
+                var text = inBox ? Stage.Text.Body : Stage.Text.Poem;
+                byte AlphaAt(int index)
+                {
+                    var c = text.textInfo.characterInfo[index];
+                    return text.textInfo.meshInfo[c.materialReferenceIndex].colors32[c.vertexIndex].a;
+                }
+
+                Assert.AreEqual(inBox, Stage.Text.BoxVisible);
+                Assert.AreEqual(!inBox, Stage.Text.PoemVisible);
+                var second = text.text.IndexOf('\n') + 1;
+                for (var i = 0; i < 50; i++) _player.Step(0.01f);
+                Assert.That(AlphaAt(0), Is.InRange(100, 155));
+                for (var i = 0; i < 60; i++) _player.Step(0.01f);
+                Assert.AreEqual(255, AlphaAt(0));
+                Assert.IsFalse(text.textInfo.characterInfo[second].isVisible);
+                for (var i = 0; i < 190; i++) _player.Step(0.01f);
+                Assert.AreEqual(255, AlphaAt(0), "앞줄은 그대로 남는다.");
+                Assert.That(AlphaAt(second), Is.InRange(80, 180));
+                for (var i = 0; i < 60; i++) _player.Step(0.01f);
+                Assert.AreEqual(255, AlphaAt(second));
+                Assert.IsTrue(Runner.ReadyForInput);
+            }
+            finally { engine.PoemInDialogueBox = true; }
             yield return null;
         }
 
@@ -440,7 +478,7 @@ namespace Soulstake.VisualNovel.Tests
                 _player.Step(0.02f);
                 visited.Add(Runner.Group);
                 if (Runner.Phase == VnPhase.Choosing && !Runner.EffectsRunning) Runner.Choose(picks[pick++]);
-                else if (Runner.ReadyForInput || Runner.State.Dialogue.Style == VnTextStyle.Poem) Runner.Advance();
+                else if (Runner.ReadyForInput) Runner.Advance();
                 if (i % 200 == 0) yield return null;
             }
             _player.Step(0.01f);

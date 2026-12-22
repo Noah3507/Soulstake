@@ -7,7 +7,7 @@ namespace Soulstake.VisualNovel
     {
         /// <summary>Each input adds one line.</summary>
         Click,
-        /// <summary>Lines appear on their own; input can still bring the next one early.</summary>
+        /// <summary>Lines appear on their own. Input counts only after the last one is fully visible.</summary>
         Auto
     }
 
@@ -33,11 +33,16 @@ namespace Soulstake.VisualNovel
         [Min(0)] public float HighlightSeconds = 0.12f;
         [Range(0, 1)] public float DimmedBrightness = 0.72f;
 
-        [Header("Poem")]
-        public VnPoemMode PoemMode = VnPoemMode.Click;
-        [Min(0)] public float PoemLineFadeSeconds;
-        [Min(0)] public float PoemAutoLineSeconds = 1.5f;
-        [Min(0)] public float PoemFadeOutSeconds = 0.5f;
+        [Header("Poem. The times are provisional until planning confirms them")]
+        public VnPoemMode PoemMode = VnPoemMode.Auto;
+        [Tooltip("How long each line takes to appear.")]
+        [Min(0)] public float PoemLineFadeSeconds = 1f;
+        [Tooltip("Auto mode: pause after a line has fully appeared, before the next one starts.")]
+        [Min(0)] public float PoemLineHoldSeconds = 1.5f;
+        [Tooltip("Show the poem in the dialogue box. Off = centered without the box.")]
+        public bool PoemInDialogueBox = true;
+        [Tooltip("Fade of the centered poem after the closing input.")]
+        [Min(0)] public float PoemFadeOutSeconds;
 
         [Header("wait=1 on audio rows. The guide makes no exception for sound")]
         [Tooltip("The dialogue of the same step starts after the bgm fade.")]

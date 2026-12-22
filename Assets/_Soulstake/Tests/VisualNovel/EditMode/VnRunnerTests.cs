@@ -191,7 +191,8 @@ namespace Soulstake.VisualNovel.Tests
         [Test]
         public void Poem_AddsLinesByInputThenFadesOut()
         {
-            var r = Play("s,1,say,,,,nar,poem,0,\ns,2,say,,,,nar,t1,0,", "poem,,,,style,,,poem,,,q,approved");
+            var r = Play("s,1,say,,,,nar,poem,0,\ns,2,say,,,,nar,t1,0,", "poem,,,,style,,,poem,,,q,approved",
+                new VnEngineConfig { PoemMode = VnPoemMode.Click, PoemLineFadeSeconds = 0, PoemInDialogueBox = false, PoemFadeOutSeconds = 0.5f });
             var d = r.State.Dialogue;
             Assert.AreEqual(4, d.VisibleCharacters, "첫 줄은 한 번에 나타난다.");
             r.Run(10);
@@ -210,13 +211,50 @@ namespace Soulstake.VisualNovel.Tests
         [Test]
         public void Poem_AutoModeRevealsByTime()
         {
-            var r = Play("s,1,say,,,,nar,poem,0,", "poem,,,,style,,,poem,,,q,approved",
-                new VnEngineConfig { PoemMode = VnPoemMode.Auto, PoemAutoLineSeconds = 1, PoemLineFadeSeconds = 0.4f });
-            r.Run(0.9f);
-            Assert.IsFalse(r.State.Dialogue.Complete);
-            r.Run(0.2f);
-            Assert.IsTrue(r.State.Dialogue.Complete);
-            Assert.Less(r.State.Dialogue.LineAlpha.Value, 1);
+            var config = new VnEngineConfig();
+            Assert.AreEqual(VnPoemMode.Auto, config.PoemMode);
+            Assert.AreEqual(1, config.PoemLineFadeSeconds);
+            Assert.AreEqual(1.5f, config.PoemLineHoldSeconds);
+            var r = Play("s,1,say,,,,nar,poem,0,\ns,2,say,,,,nar,t1,0,", "poem,,,,style,,,poem,,,,approved", config);
+            var d = r.State.Dialogue;
+            Assert.IsTrue(d.UsesBox, "원본 메모에 따라 대사창을 유지한다.");
+            Assert.AreEqual(0, d.LineAlpha.Value);
+            r.Run(0.5f);
+            Assert.AreEqual(0.5f, d.LineAlpha.Value, 0.02f);
+            Assert.AreEqual(VnAdvance.Ignored, r.Advance());
+            r.Run(1.9f);
+            Assert.AreEqual(4, d.VisibleCharacters, "페이드인이 끝난 뒤부터 유지 시간을 센다.");
+            Assert.AreEqual(VnAdvance.Ignored, r.Advance());
+            r.Run(0.6f);
+            Assert.AreEqual(8, d.VisibleCharacters);
+            Assert.AreEqual(4, d.NewestLineStart, "첫 줄은 그대로 남고 둘째 줄만 나타난다.");
+            Assert.AreEqual(0.5f, d.LineAlpha.Value, 0.05f);
+            Assert.IsFalse(d.Complete);
+            Assert.AreEqual(VnAdvance.Ignored, r.Advance(), "마지막 줄이 다 보이기 전에는 넘어가지 않는다.");
+            r.Run(0.6f);
+            Assert.IsTrue(d.Complete);
+            r.Run(10);
+            Assert.AreEqual(1, StepOf(r), "저절로 넘어가지 않는다.");
+            Assert.AreEqual(VnAdvance.Advanced, r.Advance());
+            Assert.AreEqual(2, StepOf(r), "한 번의 입력으로 바로 진행한다.");
+        }
+
+        [Test]
+        public void HiddenLine_NeverShowsAndNeedsNoInput()
+        {
+            const string rows = "s,1,say,,,,a,t1,0,\ns,2,say,,,,a,t2,0,\ns,3,say,,,,a,t3,0,";
+            const string hide = "t2,,,say,hide,,,,,,,approved";
+            var r = Play(rows, hide);
+            r.Run(1);
+            r.Advance();
+            Assert.AreEqual(3, StepOf(r));
+            Assert.AreEqual("t3", r.State.Dialogue.TextId);
+
+            r = Play("s,1,say,,,,a,t1,0,\ns,2,say,,,,a,t2,0,", hide);
+            r.Run(1);
+            r.Advance();
+            Assert.AreEqual(VnStatus.Completed, r.Status, "마지막 순번이 숨겨져도 끝난다.");
+            Assert.AreEqual("t1", r.State.Dialogue.TextId);
         }
 
         // ---- Characters ----

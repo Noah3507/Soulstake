@@ -16,6 +16,9 @@ namespace Soulstake.VisualNovel
         [SerializeField] private CanvasGroup _poem;
         [SerializeField] private TMP_Text _poemText;
 
+        private TMP_Text _faded;
+        private float _fadedAlpha;
+
         public bool BoxVisible => _box.activeSelf;
         public bool CaptionVisible => _caption.gameObject.activeSelf;
         public bool PoemVisible => _poem.gameObject.activeSelf;
@@ -28,15 +31,17 @@ namespace Soulstake.VisualNovel
         {
             var d = runner.State.Dialogue;
             var blackout = settings.Engine.HideDialogueOnBlackout && runner.State.Cover.Value >= 1;
-            var look = settings.LookFor(d.Style);
+            // Inside the box a poem looks like ordinary dialogue; only the way it appears differs.
+            var look = settings.LookFor(d.Style == VnTextStyle.Poem && d.UsesBox ? VnTextStyle.Normal : d.Style);
 
             _box.SetActive(d.Visible && d.UsesBox && !blackout);
             _caption.gameObject.SetActive(d.Visible && d.Style == VnTextStyle.Caption);
-            _poem.gameObject.SetActive(d.Visible && d.Style == VnTextStyle.Poem);
+            _poem.gameObject.SetActive(d.Visible && d.Style == VnTextStyle.Poem && !d.UsesBox);
 
             if (_box.activeSelf)
             {
                 Apply(_body, d, look);
+                if (d.Style == VnTextStyle.Poem) FadeNewestLine(_body, d);
                 _namePlate.SetActive(!string.IsNullOrEmpty(d.SpeakerName));
                 _name.text = d.SpeakerName ?? string.Empty;
                 _nextMark.SetActive(runner.ReadyForInput && Mathf.Repeat(Time.unscaledTime, 1) < 0.65f);
@@ -50,7 +55,7 @@ namespace Soulstake.VisualNovel
             {
                 Apply(_poemText, d, look);
                 _poem.alpha = d.Alpha.Value;
-                if (!d.LineAlpha.Done || _poemText.havePropertiesChanged) FadeNewestLine(d);
+                FadeNewestLine(_poemText, d);
             }
         }
 
@@ -64,10 +69,14 @@ namespace Soulstake.VisualNovel
             target.maxVisibleCharacters = d.Complete ? int.MaxValue : d.VisibleCharacters;
         }
 
-        private void FadeNewestLine(VnDialogueState d)
+        private void FadeNewestLine(TMP_Text target, VnDialogueState d)
         {
-            _poemText.ForceMeshUpdate();
-            var info = _poemText.textInfo;
+            // The last step to full opacity must be drawn too, so compare with what was drawn before.
+            if (_faded == target && _fadedAlpha == d.LineAlpha.Value && !target.havePropertiesChanged) return;
+            _faded = target;
+            _fadedAlpha = d.LineAlpha.Value;
+            target.ForceMeshUpdate();
+            var info = target.textInfo;
             var alpha = (byte)Mathf.RoundToInt(d.LineAlpha.Value * 255);
             for (var i = d.NewestLineStart; i < info.characterCount; i++)
             {
@@ -76,7 +85,7 @@ namespace Soulstake.VisualNovel
                 var colors = info.meshInfo[c.materialReferenceIndex].colors32;
                 for (var v = 0; v < 4; v++) colors[c.vertexIndex + v].a = alpha;
             }
-            _poemText.UpdateVertexData(TMP_VertexDataUpdateFlags.Colors32);
+            target.UpdateVertexData(TMP_VertexDataUpdateFlags.Colors32);
         }
     }
 }

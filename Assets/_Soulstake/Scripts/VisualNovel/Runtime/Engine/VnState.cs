@@ -96,7 +96,7 @@ namespace Soulstake.VisualNovel
         public VnTween LineAlpha;
         public VnTween Alpha;
 
-        public bool UsesBox => Style != VnTextStyle.Poem && Style != VnTextStyle.Caption;
+        public bool UsesBox;
     }
 
     /// <summary>
