@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d335d6adaf0f8e142968b540aee5ad0b, type: 3}
+  m_Name: VnSettings
+  m_EditorClassIdentifier: Soulstake.VisualNovel::Soulstake.VisualNovel.VnSettings
+  Engine:
+    SecondsPerCharacter: 0.03
+    NewsSecondsPerCharacter: 0.024
+    TransitionSeconds: 0.5
+    ScreenFadeSeconds: 0.5
+    FlashSeconds: 0.12
+    MoveSeconds: 0.3
+    BgmFadeSeconds: 1
+    CharacterShowSeconds: 0.24
+    CharacterHideSeconds: 0.24
+    SecondsPerShake: 0.08
+    HighlightSeconds: 0.12
+    DimmedBrightness: 0.72
+    PoemMode: 0
+    PoemLineFadeSeconds: 0
+    PoemAutoLineSeconds: 1.5
+    PoemFadeOutSeconds: 0.5
+    CompleteTypingDuringEffects: 1
+    AudioBlocksStep: 0
+    DimOnMeansDarkened: 1
+    ClearCgOnSceneChange: 1
+    SceneChangeCharacterFadeSeconds: 0
+    KeepDialogueDuringEffectSteps: 1
+    HideDialogueOnBlackout: 0
+  Font: {fileID: 12800000, guid: 78372c0d86a519f49b77f4ee63d091ca, type: 3}
+  Looks:
+  - Style: 0
+    Color: {r: 1, g: 1, b: 1, a: 1}
+    FontSize: 40
+    Alignment: 257
+  - Style: 1
+    Color: {r: 1, g: 0.87, b: 0.35, a: 1}
+    FontSize: 40
+    Alignment: 257
+  - Style: 2
+    Color: {r: 0.86, g: 0.93, b: 1, a: 1}
+    FontSize: 38
+    Alignment: 257
+  - Style: 3
+    Color: {r: 1, g: 1, b: 1, a: 1}
+    FontSize: 52
+    Alignment: 257
+  - Style: 4
+    Color: {r: 1, g: 1, b: 1, a: 1}
+    FontSize: 42
+    Alignment: 514
+  - Style: 5
+    Color: {r: 1, g: 1, b: 1, a: 1}
+    FontSize: 48
+    Alignment: 514
+  SlotDistance: 560
+  CharacterHeight: 900
+  PixelsPerShakeStrength: 4
+  FlashOpacity: 0.9
+  Silhouette: {fileID: 21300000, guid: 1ff18eba594f2154ca774cbed7284cd1, type: 3}
+  TemporaryBgm: {fileID: 8300000, guid: ff3c765bb2c94a240941c475d5eeaf6c, type: 3}
+  TemporarySfx: {fileID: 8300000, guid: 82ab8b5ee4980d74c9e431c28298fa67, type: 3}
+  BgmVolume: 0.6
+  SfxVolume: 0.8
