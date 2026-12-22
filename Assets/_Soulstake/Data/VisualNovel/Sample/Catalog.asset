@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e0f410bc8afe1843b0790f510b3a5b4, type: 3}
+  m_Name: Catalog
+  m_EditorClassIdentifier: Soulstake.VisualNovel::Soulstake.VisualNovel.VnResourceCatalog
+  Entries:
+  - Kind: 0
+    Id: bg_room
+    Variant: 
+    Sprite: {fileID: 21300000, guid: ba2ec9516f0a77446bc5692d61dc93aa, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 0
+    Id: bg_street
+    Variant: 
+    Sprite: {fileID: 21300000, guid: ffac13b02f3097f469f263cdaf082a9c, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 1
+    Id: aru
+    Variant: normal
+    Sprite: {fileID: 21300000, guid: 6f058f5ab257e84478842f842839159d, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 1
+    Id: aru
+    Variant: smile
+    Sprite: {fileID: 21300000, guid: de23a71c97204a047a8e1a797497948c, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 1
+    Id: bona
+    Variant: normal
+    Sprite: {fileID: 21300000, guid: 4a9e78f02e4f7f447b86c5de972f42d4, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 1
+    Id: bona
+    Variant: smile
+    Sprite: {fileID: 21300000, guid: 58930245cdbf2eb4287ca5b891f66f62, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 2
+    Id: cg_note
+    Variant: 
+    Sprite: {fileID: 21300000, guid: 448d582308fc0324a91c1a82636875ce, type: 3}
+    Clip: {fileID: 0}
+    IsTemporary: 1
+  - Kind: 3
+    Id: bgm_calm
+    Variant: 
+    Sprite: {fileID: 0}
+    Clip: {fileID: 8300000, guid: 3389e3dc9a847344e82bc1bbe28231f7, type: 3}
+    IsTemporary: 1
+  - Kind: 4
+    Id: sfx_click
+    Variant: 
+    Sprite: {fileID: 0}
+    Clip: {fileID: 8300000, guid: eb5e9e9ec76ce3f4790dc714fa5df9b6, type: 3}
+    IsTemporary: 1
+  Placements: []

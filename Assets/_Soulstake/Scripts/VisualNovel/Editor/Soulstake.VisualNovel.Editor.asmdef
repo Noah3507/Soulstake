@@ -1,0 +1,7 @@
+{
+    "name": "Soulstake.VisualNovel.Editor",
+    "rootNamespace": "Soulstake.VisualNovel.Editor",
+    "references": ["Soulstake.VisualNovel"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
