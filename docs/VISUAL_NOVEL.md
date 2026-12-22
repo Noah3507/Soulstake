@@ -99,7 +99,7 @@ player.Clear(); // 마지막 화면을 지울 때
 | `anchor_text` | 기준 대사 ID. 순번이 바뀌어도 따라감 |
 | `anchor_scene`, `anchor_step` | 같은 대사가 여러 번 나올 때의 범위. 대사가 없는 순번은 둘 다 필수 |
 | `expect_cmd` | 기준 순번에 있어야 할 명령. `bg` 또는 `bg:대상` |
-| `op` | `add` 연출 추가, `repeat` 옆 순번과 같은 연출을 의도적으로 반복, `style` 대사 표현 지정, `hide` 대사 비표시 |
+| `op` | `add` 연출 추가, `repeat` 옆 순번과 같은 연출을 의도적으로 반복, `style` 대사 표현 지정, `hide` 대사 비표시. 표시할 대사가 없으므로 클릭 없이 다음 순번으로 진행 |
 | `cmd` ~ `wait` | `add`는 Scenario와 같은 규칙. `style`은 `arg1`에 유형 |
 | `qa_ref` | 근거 번호. 과거 Q&A 제안의 이력용이며 비워도 됨 |
 | `status` | `proposed`, `approved`, `rejected` |
@@ -113,6 +113,18 @@ player.Clear(); // 마지막 화면을 지울 때
 | 바로 옆 순번에 시간, 전환, 세기만 다른 연출 | 둘 다 실행하고 화면에 중복 의심 건수 표시 |
 
 바로 옆 순번만 비교하며 장면 경계 너머나 두 순번 이상 떨어진 곳은 비교하지 않습니다.
+
+## 포엠 표시
+
+표현 유형이 `poem`인 대사는 줄바꿈 단위로 한 줄씩 천천히 나타나 쌓입니다. 마지막 줄이 다 보일 때까지 클릭은 무시하고, 그 뒤 한 번 클릭하면 진행합니다. 시간은 **임시값**이며 `VnSettings`의 `Engine > Poem`에서 바꿉니다.
+
+| 값 | 기본값 | 의미 |
+| --- | --- | --- |
+| `PoemMode` | Auto | `Auto`는 시간에 따라, `Click`은 클릭할 때마다 다음 줄 표시 |
+| `PoemLineFadeSeconds` | 1 | 한 줄이 나타나는 시간 |
+| `PoemLineHoldSeconds` | 1.5 | 한 줄이 다 나타난 뒤 다음 줄까지의 시간 |
+| `PoemInDialogueBox` | 켜짐 | 대사창 안에 표시. 끄면 대사창 없이 화면 중앙에 표시 |
+| `PoemFadeOutSeconds` | 0 | 중앙 표시일 때 클릭 후 사라지는 시간 |
 
 ## 소리 대기 정책
 
