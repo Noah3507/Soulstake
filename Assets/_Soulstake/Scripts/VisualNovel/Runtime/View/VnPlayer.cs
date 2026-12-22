@@ -41,7 +41,10 @@ namespace Soulstake.VisualNovel
 
         public event Action<VnResult> Finished;
 
-        public VnRunner Runner => _runner ??= new VnRunner(_settings.Engine);
+        public VnRunner Runner => _runner ??= new VnRunner(_settings.Engine)
+        {
+            SoundSeconds = id => VnAudioView.SfxSeconds(id, _catalog, _settings)
+        };
         public VnStageView Stage => _stage;
         public VnAudioView Audio => _audio;
         public VnChoiceView Choices => _choices;

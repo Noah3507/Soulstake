@@ -51,48 +51,61 @@ namespace Soulstake.VisualNovel
                     report.Add(s, code, File, row.Number, message, group.Scene.Id, step, id);
 
                 var op = row["op"];
-                var key = string.Join("\u001f", group.Scene.Id, step, op, op == "add" ? row["cmd"] : "", op == "add" ? row["target"] : "",
-                    op == "add" && row["cmd"] == "screen" ? row["arg1"] : "");
+                var adds = op == "add" || op == "repeat";
+                var key = string.Join("\u001f", group.Scene.Id, step, adds ? "add" : op, adds ? row["cmd"] : "", adds ? row["target"] : "",
+                    adds && row["cmd"] == "screen" ? row["arg1"] : "");
                 if (active && !seen.Add(key))
                 {
                     Issue(severity, "overlay.duplicate", "같은 기준점에 같은 연출이 중복되었습니다.", row["cmd"]);
                     continue;
                 }
 
+                var applied = false;
                 switch (op)
                 {
                     case "add":
-                        AddCommand(row, group, source, parser, severity, active, Issue);
+                    case "repeat":
+                        applied = AddCommand(row, group, scenario, source, parser, severity, active, op == "repeat", Issue);
                         break;
                     case "style":
                         var say = group.Say;
                         if (say == null) Issue(severity, "overlay.style", "대사가 없는 순번에는 표현 유형을 지정할 수 없습니다.");
                         else if (!TryStyle(row["arg1"], out var style)) Issue(severity, "overlay.style", "알 수 없는 대사 표현 유형입니다.", row["arg1"]);
-                        else if (active) say.Style = style;
+                        else if (active)
+                        {
+                            say.Style = style;
+                            applied = true;
+                        }
                         break;
                     case "hide":
                         var line = group.Say;
                         if (line == null) Issue(severity, "overlay.hide", "비표시할 대사가 없습니다.");
-                        else if (active) line.Suppressed = true;
+                        else if (active)
+                        {
+                            line.Suppressed = true;
+                            applied = true;
+                        }
                         break;
                     default:
-                        Issue(severity, "overlay.op", "op는 add, style, hide 중 하나여야 합니다.", op);
+                        Issue(severity, "overlay.op", "op는 add, repeat, style, hide 중 하나여야 합니다.", op);
                         break;
                 }
+                if (applied && status == "proposed") scenario.ProposedCount++;
             }
         }
 
-        private static void AddCommand(CsvRow row, VnGroup group, Dictionary<VnGroup, List<VnCommand>> source,
-            VnCommandParser parser, VnSeverity severity, bool active, Action<VnSeverity, string, string, string> issue)
+        /// <summary>Returns true when the command was merged into the step.</summary>
+        private static bool AddCommand(CsvRow row, VnGroup group, VnScenario scenario, Dictionary<VnGroup, List<VnCommand>> source,
+            VnCommandParser parser, VnSeverity severity, bool active, bool repeat, Action<VnSeverity, string, string, string> issue)
         {
             var name = row["cmd"];
             if (name == "say" || name == "choice" || name == "jump")
             {
                 issue(severity, "overlay.flow", "대사와 진행 명령은 연출 데이터로 추가할 수 없습니다. 원본 Scenario에서 수정합니다.", name);
-                return;
+                return false;
             }
             var command = parser.Parse(row, group.Scene.Id, group.Step.ToString(), severity);
-            if (command == null) return;
+            if (command == null) return false;
 
             var same = source[group].Find(c => c.SameStagingAs(command));
             if (same != null)
@@ -100,25 +113,38 @@ namespace Soulstake.VisualNovel
                 if (same.HoldsDialogue != command.HoldsDialogue)
                 {
                     issue(VnSeverity.Warning, "overlay.wait", "원본에 같은 연출이 있지만 wait 값이 다릅니다. 원본 값으로 재생합니다.", name);
-                    return;
+                    return false;
                 }
                 issue(VnSeverity.Info, "overlay.migrated", "원본에 같은 연출이 있어 적용하지 않습니다. 연출 데이터에서 정리할 수 있습니다.", name);
-                return;
+                return false;
             }
             var keys = new HashSet<string>(VnScenarioLoader.ConflictKeys(command));
             if (source[group].Exists(c => VnScenarioLoader.ConflictKeys(c).Any(keys.Contains)))
             {
                 issue(severity, "overlay.conflict", "원본의 같은 순번 명령과 충돌합니다.", name);
-                return;
+                return false;
             }
-            // The planner may have moved the staging to a step of its own right next to the line.
+            // The planner may have moved the staging to a step of its own right next to the line. The data cannot
+            // tell that from an intended repetition, so the source plays once until a reviewer writes down which it is.
             var groups = group.Scene.Groups;
             var index = groups.IndexOf(group);
-            for (var i = Math.Max(0, index - 1); i <= Math.Min(groups.Count - 1, index + 1); i++)
-                if (i != index && source[groups[i]].Exists(c => c.SameStagingAs(command)))
-                    issue(VnSeverity.Warning, "overlay.nearby", "바로 옆 순번의 원본에 같은 연출이 있습니다. 이관되었는지 확인하세요.", name);
+            var around = new[] { index - 1, index + 1 }.Where(i => i >= 0 && i < groups.Count).SelectMany(i => source[groups[i]]).ToList();
+            if (!repeat && around.Exists(c => c.SameStagingAs(command)))
+            {
+                issue(VnSeverity.Warning, "overlay.nearby",
+                    "바로 옆 순번의 원본에 같은 연출이 있어 두 번 실행하지 않도록 보류했습니다. 이관된 연출이면 status를 rejected로, 의도한 반복이면 op를 repeat로 바꾸세요.", name);
+                if (active) scenario.HeldCount++;
+                return false;
+            }
+            if (!repeat && around.Exists(c => c.SameActionAs(command)))
+            {
+                issue(VnSeverity.Warning, "overlay.similar",
+                    "바로 옆 순번의 원본에 시간이나 전환만 다른 같은 연출이 있습니다. 둘 다 실행되므로 이관 여부를 확인하세요.", name);
+                if (active) scenario.SimilarCount++;
+            }
 
             if (active) group.Commands.Add(command);
+            return active;
         }
 
         private static bool TryStyle(string name, out VnTextStyle style)

@@ -21,6 +21,9 @@ namespace Soulstake.VisualNovel
         [SerializeField] private TMP_Text _infoTemplate;
         [SerializeField] private GameObject _endMark;
         [SerializeField] private TMP_Text _endText;
+        [Tooltip("Stays on screen whether or not the panel is open.")]
+        [SerializeField] private GameObject _notice;
+        [SerializeField] private TMP_Text _noticeText;
         [SerializeField] private InputAction _toggleAction;
 
         private readonly List<GameObject> _items = new List<GameObject>();
@@ -36,6 +39,8 @@ namespace Soulstake.VisualNovel
         public VnReport Report => _report;
         public VnStagingMode Mode => _mode;
         public bool EndMarkVisible => _endMark.activeSelf;
+        /// <summary>Null when hidden.</summary>
+        public string Notice => _notice.activeSelf ? _noticeText.text : null;
 
         private void OnEnable()
         {
@@ -86,7 +91,23 @@ namespace Soulstake.VisualNovel
                 else if (issue.Severity == VnSeverity.Warning) Debug.LogWarning(issue.ToString(), this);
             }
             if (_scenario != null) _player.Play(_scenario, content.Catalog);
+            var notice = NoticeText();
+            _notice.SetActive(notice != null);
+            if (notice != null) _noticeText.text = notice;
             Rebuild();
+        }
+
+        /// <summary>What a reviewer must know even with the panel closed.</summary>
+        private string NoticeText()
+        {
+            if (_scenario == null) return "데이터 오류로 재생하지 않습니다. F1에서 원인을 확인하세요.";
+            var counts = new List<string>();
+            if (_scenario.HeldCount > 0) counts.Add($"보류된 연출 {_scenario.HeldCount}건");
+            if (_scenario.SimilarCount > 0) counts.Add($"중복 의심 연출 {_scenario.SimilarCount}건");
+            var held = counts.Count > 0 ? string.Join(", ", counts) + ", F1에서 확인" : null;
+            if (_mode != VnStagingMode.Experimental) return held;
+            var text = $"실험 모드: 미승인 연출 {_scenario.ProposedCount}건 포함, 검수 기준 아님";
+            return held == null ? text : text + "\n" + held;
         }
 
         public void Restart()

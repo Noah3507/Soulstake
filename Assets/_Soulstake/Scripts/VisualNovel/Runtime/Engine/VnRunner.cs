@@ -42,6 +42,12 @@ namespace Soulstake.VisualNovel
         public string Error { get; private set; }
         public VnScenario Scenario => _scenario;
 
+        /// <summary>
+        /// Length of the clip that really plays for a sound ID. Without it, or without a clip, a sound takes
+        /// no time, so a missing file can never leave a step waiting.
+        /// </summary>
+        public Func<string, float> SoundSeconds { get; set; }
+
         /// <summary>Changes on every start, stop and seek. Views drop transient sounds when it changes.</summary>
         public int RunId { get; private set; }
 
@@ -147,7 +153,8 @@ namespace Soulstake.VisualNovel
             foreach (var group in route)
             {
                 if (group.Scene.Groups[0] == group) LeaveScene();
-                foreach (var command in group.Commands) Apply(command);
+                foreach (var command in group.Commands) Apply(command, group);
+                if (group.Say == null && !_config.KeepDialogueDuringEffectSteps) State.Dialogue.Visible = false;
                 if (group.Say != null)
                 {
                     BeginLine(group.Say);
@@ -263,16 +270,24 @@ namespace Soulstake.VisualNovel
 
             foreach (var command in Group.Commands)
             {
-                var seconds = Apply(command);
-                var isAudio = command.Type == VnCmd.Bgm || command.Type == VnCmd.Sfx;
-                if (isAudio && !_config.AudioBlocksStep) continue;
-                _effects = Math.Max(_effects, seconds);
-                if (command.HoldsDialogue) _hold = Math.Max(_hold, seconds);
+                var seconds = Apply(command, Group);
+                if (BlocksStep(command.Type)) _effects = Math.Max(_effects, seconds);
+                if (command.HoldsDialogue && HoldsDialogue(command.Type)) _hold = Math.Max(_hold, seconds);
             }
             if (Group.Say == null && !_config.KeepDialogueDuringEffectSteps) State.Dialogue.Visible = false;
 
             if (_hold > 0) Phase = VnPhase.HoldingDialogue;
             else BeginContent();
+        }
+
+        private bool BlocksStep(VnCmd type) =>
+            type == VnCmd.Bgm ? _config.BgmBlocksStep : type != VnCmd.Sfx || _config.SfxBlocksStep;
+
+        /// <summary>Only matters with a line in the step; otherwise audio would block the step through the back door.</summary>
+        private bool HoldsDialogue(VnCmd type)
+        {
+            if (type != VnCmd.Bgm && type != VnCmd.Sfx) return true;
+            return Group.Say != null && (type == VnCmd.Bgm ? _config.BgmHoldsDialogue : _config.SfxHoldsDialogue);
         }
 
         private void BeginContent()
@@ -331,7 +346,7 @@ namespace Soulstake.VisualNovel
         }
 
         /// <summary>Starts one effect and returns how long it runs.</summary>
-        private float Apply(VnCommand c)
+        private float Apply(VnCommand c, VnGroup group)
         {
             float seconds;
             switch (c.Type)
@@ -356,8 +371,17 @@ namespace Soulstake.VisualNovel
                     if (!(State.Find(c.Target) is { } dimmed)) return 0;
                     // off hands the character back to the automatic speaker highlight.
                     dimmed.Darkened = c.On ? _config.DimOnMeansDarkened : (bool?)null;
-                    dimmed.Brightness.To(dimmed.Darkened == true ? _config.DimmedBrightness : 1, _config.HighlightSeconds);
-                    return 0;
+                    var brightness = dimmed.Darkened.HasValue
+                        ? dimmed.Darkened.Value ? _config.DimmedBrightness : 1
+                        : AutomaticBrightness(dimmed, group);
+                    // Nothing visible changes, so there is nothing to wait for.
+                    if (Math.Abs(dimmed.Brightness.Value - brightness) < Epsilon)
+                    {
+                        dimmed.Brightness.Set(brightness);
+                        return 0;
+                    }
+                    dimmed.Brightness.To(brightness, _config.HighlightSeconds);
+                    return _config.HighlightSeconds;
                 case VnCmd.Bg: return ChangePicture(State.Background, c.Target, c);
                 case VnCmd.Cg: return ChangePicture(State.Cg, c.Target, c);
                 case VnCmd.CgOff: return State.Cg.Id == null ? 0 : ChangePicture(State.Cg, null, c);
@@ -388,8 +412,10 @@ namespace Soulstake.VisualNovel
                     State.BgmFadeSeconds = _seeking ? 0 : seconds;
                     return seconds;
                 case VnCmd.Sfx:
-                    if (!_seeking) _sounds.Add(c.Target);
-                    return 0;
+                    if (_seeking) return 0;
+                    _sounds.Add(c.Target);
+                    seconds = SoundSeconds?.Invoke(c.Target) ?? 0;
+                    return seconds > 0 && !float.IsInfinity(seconds) ? seconds : 0;
                 case VnCmd.Wait: return c.Seconds ?? 0;
                 default: return 0;
             }
@@ -500,6 +526,13 @@ namespace Soulstake.VisualNovel
             if (_units.Length > 0 && d.VisibleCharacters < _units[_units.Length - 1]) return;
             d.Complete = true;
             if (Phase == VnPhase.Typing) AfterText();
+        }
+
+        /// <summary>Brightness for whoever speaks in this step, or for the line still on screen.</summary>
+        private float AutomaticBrightness(VnCharacterState character, VnGroup group)
+        {
+            var speaker = group.Say?.Speaker ?? (State.Dialogue.Visible ? State.Dialogue.Speaker : VnScenario.Narrator);
+            return speaker == VnScenario.Narrator || character.Id == speaker ? 1 : _config.DimmedBrightness;
         }
 
         /// <summary>The speaker keeps full brightness, others are dimmed. Narration treats everyone equally.</summary>

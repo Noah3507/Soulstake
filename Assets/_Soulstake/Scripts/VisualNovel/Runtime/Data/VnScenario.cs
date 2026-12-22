@@ -60,6 +60,12 @@ namespace Soulstake.VisualNovel
         public readonly Dictionary<string, VnCharacter> Characters = new Dictionary<string, VnCharacter>(StringComparer.Ordinal);
         public readonly List<VnShortcut> Shortcuts = new List<VnShortcut>();
         public VnStagingMode Mode;
+        /// <summary>Unapproved staging rows merged in. Only ever above 0 in experimental mode.</summary>
+        public int ProposedCount;
+        /// <summary>Active staging rows left out because the source may already contain them.</summary>
+        public int HeldCount;
+        /// <summary>Active staging rows that play next to a source command differing only in time, transition or strength.</summary>
+        public int SimilarCount;
 
         public VnScene FindScene(string id) => Scenes.Find(s => s.Id == id);
 

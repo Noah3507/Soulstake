@@ -49,5 +49,10 @@ namespace Soulstake.VisualNovel
             Type == o.Type && Target == o.Target && Slot == o.Slot && Expression == o.Expression &&
             Transition == o.Transition && ScreenEffect == o.ScreenEffect && Seconds == o.Seconds &&
             Strength == o.Strength && Count == o.Count && On == o.On;
+
+        /// <summary>Same action on the same target, possibly with a different transition, time or strength.</summary>
+        public bool SameActionAs(VnCommand o) =>
+            Type == o.Type && Type != VnCmd.Wait && Target == o.Target && Slot == o.Slot && Expression == o.Expression &&
+            ScreenEffect == o.ScreenEffect && On == o.On;
     }
 }

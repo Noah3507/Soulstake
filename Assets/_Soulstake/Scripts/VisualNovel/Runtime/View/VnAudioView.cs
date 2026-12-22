@@ -72,6 +72,13 @@ namespace Soulstake.VisualNovel
             }
         }
 
+        /// <summary>Length of what will really be heard, including the temporary sound. 0 when nothing plays.</summary>
+        public static float SfxSeconds(string id, VnResourceCatalog catalog, VnSettings settings)
+        {
+            var clip = Clip(VnResourceKind.Sfx, id, catalog, settings.TemporarySfx);
+            return clip != null ? clip.length : 0;
+        }
+
         public void Silence()
         {
             Stop(_musicA);

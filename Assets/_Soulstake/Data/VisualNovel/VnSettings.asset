@@ -30,7 +30,10 @@ MonoBehaviour:
     PoemAutoLineSeconds: 1.5
     PoemFadeOutSeconds: 0.5
     CompleteTypingDuringEffects: 1
-    AudioBlocksStep: 0
+    BgmBlocksStep: 0
+    SfxBlocksStep: 0
+    BgmHoldsDialogue: 0
+    SfxHoldsDialogue: 0
     DimOnMeansDarkened: 1
     ClearCgOnSceneChange: 1
     SceneChangeCharacterFadeSeconds: 0
