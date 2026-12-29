@@ -135,6 +135,8 @@ namespace Soulstake.VisualNovel
             _advanceRequested = false;
             _running = true;
             Runner.Start(scenario);
+            // The last picture of an earlier playback must not stay for another frame.
+            Render(0);
         }
 
         /// <summary>
@@ -149,7 +151,9 @@ namespace Soulstake.VisualNovel
             _catalog = catalog;
             _advanceRequested = false;
             _running = true;
-            return Runner.TryStart(scenario, scenes, out error);
+            var started = Runner.TryStart(scenario, scenes, out error);
+            Render(0);
+            return started;
         }
 
         /// <summary>Starts at a step with the stage computed from the commands before it.</summary>

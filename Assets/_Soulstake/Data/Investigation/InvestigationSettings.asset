@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4db42098b1f5d2c4dbe6e6c5e1e45a5a, type: 3}
+  m_Name: InvestigationSettings
+  m_EditorClassIdentifier: Soulstake.Investigation::Soulstake.Investigation.InvestigationSettings
+  Rules:
+    LookSeconds: 0.42
+    WalkSeconds: 0.42
+    HandSeconds: 1.4
+    ShadowPlacedSeconds: 0.9
+    StartCountsAsVisited: 1
+    TalkWaitsForFirstVisit: 1
+    FirstLineKey: first
+    LinePriority:
+    - incense
+    - place
+    - memos
+    - any
+    LowIncense: 2
+    HalfIncense: 5
+    FewMemos: 7
+    ManyMemos: 18
+  HeadDown:
+    CenterX: 888
+    FarY: 125
+    NearY: 857
+    FarHalfWidth: 615
+    NearHalfWidth: 797
+    Flatness: 0.8
+  HeadUp:
+    CenterX: 888
+    FarY: 730
+    NearY: 1020
+    FarHalfWidth: 420
+    NearHalfWidth: 752
+    Flatness: 0.4
+  PlaceArea:
+    serializedVersion: 2
+    x: 0.08
+    y: 0
+    width: 0.9
+    height: 0.97
+  MarkerWidth: 130
+  PieceHeight: 110
+  PieceOffset: 40
+  DemonHeadDown: {x: 888, y: -250}
+  DemonHeadUp: {x: 888, y: 455}
+  HandDistance: 240
+  DimOpacity: 0.65
+  Threads:
+  - Thread: 1
+    Color: {r: 0.92, g: 0.92, b: 0.88, a: 1}
+  - Thread: 2
+    Color: {r: 0.95, g: 0.72, b: 0.25, a: 1}
+  - Thread: 3
+    Color: {r: 0.75, g: 0.1, b: 0.16, a: 1}
+  Road: {r: 0.45, g: 0.5, b: 0.5, a: 0.6}
+  OpenRoad: {r: 0.65, g: 0.9, b: 0.87, a: 1}
+  Place: {r: 0.1, g: 0.1, b: 0.12, a: 1}
+  OpenPlace: {r: 0.16, g: 0.36, b: 0.37, a: 1}
+  CurrentPlace: {r: 0.4, g: 0.27, b: 0.09, a: 1}

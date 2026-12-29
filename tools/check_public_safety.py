@@ -24,7 +24,8 @@ PUBLIC_CSV = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/D
               "Assets/_Soulstake/Tests/")
 # Pictures and sounds that may be public: test shapes made for this repository, and package files.
 PUBLIC_MEDIA = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/Data/Investigation/Sample/",
-                "Assets/_Soulstake/Art/VisualNovel/Temporary/", "Assets/_Soulstake/Audio/VisualNovel/Temporary/",
+                "Assets/_Soulstake/Art/VisualNovel/Temporary/", "Assets/_Soulstake/Art/Investigation/Temporary/",
+                "Assets/_Soulstake/Audio/VisualNovel/Temporary/",
                 "Assets/TextMesh Pro/")
 PRIVATE_PATH = re.compile(r"(^|/)(_private|_LocalOnly)(/|\.meta$|$)|(^|/)(\.mcp\.json|\.env(\.(?!example$)[\w.]+)?)$", re.I)
 DOCUMENT = re.compile(r"\.(xlsx?|xlsm|ods|pdf|docx?|hwpx?|pptx?|html?)(\.meta)?$", re.I)
