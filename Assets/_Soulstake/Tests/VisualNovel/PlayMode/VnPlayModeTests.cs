@@ -103,6 +103,54 @@ namespace Soulstake.VisualNovel.Tests
         }
 
         [UnityTest]
+        public IEnumerator SceneList_FinishesOnceAndReportsEachScene()
+        {
+            var scenario = Inline("s1,1,say,,,,a,t1,0,\ns2,1,say,,,,a,t2,0,");
+            Assert.IsFalse(_player.TryPlay(scenario, _sample.Catalog, new[] { "none" }, out var error));
+            Assert.IsNotEmpty(error);
+            Assert.IsEmpty(_results, "재생할 수 없는 목록은 지금 재생을 끊지 않는다.");
+            Assert.IsTrue(_player.TryPlay(scenario, _sample.Catalog, new[] { "s2", "s1" }, out _));
+            Assert.AreEqual(VnStatus.Cancelled, _results[0].Status);
+            _results.Clear();
+            Advance();
+            Assert.IsEmpty(_results);
+            _player.Cancel();
+            CollectionAssert.AreEqual(new[] { "s2" }, _results[0].CompletedScenes, "취소해도 끝난 장면은 알려 준다.");
+            _results.Clear();
+            Assert.IsTrue(_player.TryPlay(scenario, _sample.Catalog, new[] { "s2", "s1" }, out _));
+            Advance();
+            Advance();
+            Assert.AreEqual(VnStatus.Completed, _results.Single().Status);
+            CollectionAssert.AreEqual(new[] { "s2", "s1" }, _results[0].CompletedScenes);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Hidden_NeitherDrawsNorTakesInputNorCancels()
+        {
+            GoTo("room", 50);
+            Skip(2);
+            Assert.IsTrue(Runner.ReadyForInput);
+            var step = Runner.Group.Step;
+            _player.Shown = false;
+            yield return PressSpace();
+            yield return Click(new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.AreEqual(step, Runner.Group.Step);
+            Assert.AreEqual(VnStatus.Running, Runner.Status);
+            Assert.IsEmpty(_results.Where(r => r.Status != VnStatus.Cancelled));
+            var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+            var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+            {
+                position = new Vector2(Screen.width / 2f, Screen.height / 2f)
+            };
+            UnityEngine.EventSystems.EventSystem.current.RaycastAll(pointer, hits);
+            Assert.IsEmpty(hits.Where(h => h.gameObject.transform.IsChildOf(_player.transform)), "보이지 않는 화면이 클릭을 막으면 안 된다.");
+            _player.Shown = true;
+            yield return PressSpace();
+            Assert.AreNotEqual(step, Runner.Group.Step);
+        }
+
+        [UnityTest]
         public IEnumerator Poem_Caption_And_Dialogue_UseTheirOwnSurfaces()
         {
             Skip(0.3f);

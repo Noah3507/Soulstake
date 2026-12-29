@@ -1,0 +1,10 @@
+{
+    "name": "Soulstake.Investigation.Tests.EditMode",
+    "rootNamespace": "Soulstake.Investigation.Tests",
+    "references": ["Soulstake.Investigation", "Soulstake.Investigation.Editor", "Soulstake.VisualNovel", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

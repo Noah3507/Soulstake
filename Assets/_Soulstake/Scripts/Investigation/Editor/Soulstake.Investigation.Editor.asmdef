@@ -1,0 +1,7 @@
+{
+    "name": "Soulstake.Investigation.Editor",
+    "rootNamespace": "Soulstake.Investigation.Editor",
+    "references": ["Soulstake.Investigation", "Soulstake.VisualNovel", "Soulstake.VisualNovel.Editor"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

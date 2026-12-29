@@ -59,29 +59,7 @@ namespace Soulstake.VisualNovel.Editor
                 if (AssetDatabase.LoadAssetAtPath<VnContent>(contentPath) == null) return 0;
                 problems.Add(Problem("source.folder", "", "원본 폴더가 없습니다. 이전 사본은 재생하지 않습니다."));
             }
-            else
-            {
-                Directory.CreateDirectory(root + "/Tables");
-                foreach (var table in Tables)
-                {
-                    string[] found;
-                    try
-                    {
-                        found = FindTables(sourceFolder, table);
-                    }
-                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                    {
-                        problems.Add(Problem("source.unreadable", table, "원본 폴더를 읽을 수 없습니다. 이전 사본은 재생하지 않습니다."));
-                        continue;
-                    }
-                    if (found.Length == 0)
-                        problems.Add(Problem("source.missing", table, "원본 표가 없습니다. 이전 사본은 재생하지 않습니다."));
-                    else if (found.Length > 1)
-                        problems.Add(Problem("source.duplicate", table, $"원본 표가 {found.Length}개입니다. 하나만 남겨 주세요."));
-                    else if (!TryCopy(found[0], $"{root}/Tables/{table}.csv", ref copied))
-                        problems.Add(Problem("source.unreadable", table, "원본 표를 읽거나 복사할 수 없습니다. 다른 프로그램에서 열려 있는지 확인하세요."));
-                }
-            }
+            else copied = CopyTables(sourceFolder, root, Tables, problems);
             AssetDatabase.Refresh();
 
             var content = AssetDatabase.LoadAssetAtPath<VnContent>(contentPath);
@@ -109,13 +87,40 @@ namespace Soulstake.VisualNovel.Editor
             return copied;
         }
 
+        /// <summary>Copies changed tables into root/Tables and returns how many. Tables without exactly one readable original become problems.</summary>
+        public static int CopyTables(string sourceFolder, string root, IEnumerable<string> tables, List<VnSourceProblem> problems)
+        {
+            var copied = 0;
+            Directory.CreateDirectory(root + "/Tables");
+            foreach (var table in tables)
+            {
+                string[] found;
+                try
+                {
+                    found = FindTables(sourceFolder, table);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    problems.Add(Problem("source.unreadable", table, "원본 폴더를 읽을 수 없습니다. 이전 사본은 재생하지 않습니다."));
+                    continue;
+                }
+                if (found.Length == 0)
+                    problems.Add(Problem("source.missing", table, "원본 표가 없습니다. 이전 사본은 재생하지 않습니다."));
+                else if (found.Length > 1)
+                    problems.Add(Problem("source.duplicate", table, $"원본 표가 {found.Length}개입니다. 하나만 남겨 주세요."));
+                else if (!TryCopy(found[0], $"{root}/Tables/{table}.csv", ref copied))
+                    problems.Add(Problem("source.unreadable", table, "원본 표를 읽거나 복사할 수 없습니다. 다른 프로그램에서 열려 있는지 확인하세요."));
+            }
+            return copied;
+        }
+
         private static VnSourceProblem Problem(string code, string table, string message) =>
             new VnSourceProblem { Code = code, Table = table, Message = message };
 
         /// <summary>Every file that could be the table, including repeated downloads like "x - String (1)". Only exactly one is usable.</summary>
         public static string[] FindTables(string folder, string table) =>
             Directory.GetFiles(folder, "*.csv")
-                .Where(f => Regex.IsMatch(Path.GetFileNameWithoutExtension(f), $@"(^|- ){table}( ?\(\d+\)| - [^-]+)?$")).ToArray();
+                .Where(f => Regex.IsMatch(Path.GetFileNameWithoutExtension(f).Normalize(), $@"(^|- ){table}( ?\(\d+\)| - [^-]+)?$")).ToArray();
 
         private static bool TryCopy(string source, string target, ref int copied)
         {

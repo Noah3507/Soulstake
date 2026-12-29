@@ -33,7 +33,7 @@ namespace Soulstake.VisualNovel
         [Min(0)] public float HighlightSeconds = 0.12f;
         [Range(0, 1)] public float DimmedBrightness = 0.72f;
 
-        [Header("Poem. The times are provisional until planning confirms them")]
+        [Header("Poem")]
         public VnPoemMode PoemMode = VnPoemMode.Auto;
         [Tooltip("How long each line takes to appear.")]
         [Min(0)] public float PoemLineFadeSeconds = 1f;

@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d411037674533cb498b42eecc8287601, type: 3}
+  m_Name: SampleInvestigation
+  m_EditorClassIdentifier: Soulstake.Investigation::Soulstake.Investigation.InvestigationContent
+  Label: "\uACF5\uAC1C \uC0D8\uD50C"
+  Scenes: {fileID: 11400000, guid: 3e72f1ad28332eb45bf4878dabaa3cb2, type: 2}
+  Tables:
+  - Name: "\uADDC\uCE59"
+    File: {fileID: 4900000, guid: 50128fbaf6096b94296c42567c007f17, type: 3}
+  - Name: "\uC7A5\uC18C"
+    File: {fileID: 4900000, guid: 969ef46e6b6142445a3ad531bdd28956, type: 3}
+  - Name: "\uC778\uBB3C"
+    File: {fileID: 4900000, guid: 138e83f8e427aa74dbaa5830f4a725d5, type: 3}
+  - Name: "\uBA54\uBAA8"
+    File: {fileID: 4900000, guid: a9b44beae4290b74382d36aff5a8a5ee, type: 3}
+  - Name: "\uBAA8\uC21C"
+    File: {fileID: 4900000, guid: e5175abcc80298044a684fba8b7e9796, type: 3}
+  - Name: "\uBC18\uB860"
+    File: {fileID: 4900000, guid: 8516fca042189404aa22613cc504d716, type: 3}
+  - Name: "\uC545\uB839 \uB300\uC0AC"
+    File: {fileID: 4900000, guid: b2302b2f578d33140828eba239e3eb55, type: 3}
+  - Name: "\uC870\uC0AC\uC810"
+    File: {fileID: 4900000, guid: 97edee17de0057649a406ba4a7459619, type: 3}
+  - Name: "\uD638\uCD9C\uD45C"
+    File: {fileID: 4900000, guid: 36cdcc12c074c4a4c84c9527fea36bcf, type: 3}
+  - Name: "\uC7A5\uBA74\uD45C"
+    File: {fileID: 4900000, guid: 0044e6361c3b3504fa3d84c6a3938067, type: 3}
+  - Name: "\uC5F0\uCD9C\uD45C"
+    File: {fileID: 4900000, guid: eea0f349afb3b804589ad6fcd31cdece, type: 3}
+  - Name: Calls
+    File: {fileID: 4900000, guid: 4890f38242eb56446a2ae922cd88f5ef, type: 3}
+  - Name: Cues
+    File: {fileID: 4900000, guid: 56e19a48b62df554ab96da3547536e85, type: 3}
+  - Name: Chapter
+    File: {fileID: 4900000, guid: 646b550e5b8022b42b2c1b59606a5e3c, type: 3}
+  SourceProblems: []

@@ -12,6 +12,7 @@ Exit codes: 0 pass, 1 problem found, 2 the check could not run.
 """
 import argparse
 import csv
+import hashlib
 import io
 import os
 import re
@@ -19,9 +20,15 @@ import subprocess
 import sys
 
 # CSV files that may be public: synthetic data only.
-PUBLIC_CSV = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/Tests/")
+PUBLIC_CSV = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/Data/Investigation/Sample/",
+              "Assets/_Soulstake/Tests/")
+# Pictures and sounds that may be public: test shapes made for this repository, and package files.
+PUBLIC_MEDIA = ("Assets/_Soulstake/Data/VisualNovel/Sample/", "Assets/_Soulstake/Data/Investigation/Sample/",
+                "Assets/_Soulstake/Art/VisualNovel/Temporary/", "Assets/_Soulstake/Art/Investigation/Temporary/",
+                "Assets/_Soulstake/Audio/VisualNovel/Temporary/",
+                "Assets/TextMesh Pro/")
 PRIVATE_PATH = re.compile(r"(^|/)(_private|_LocalOnly)(/|\.meta$|$)|(^|/)(\.mcp\.json|\.env(\.(?!example$)[\w.]+)?)$", re.I)
-DOCUMENT = re.compile(r"\.(xlsx?|xlsm|ods|pdf|docx?|hwpx?|pptx?)(\.meta)?$", re.I)
+DOCUMENT = re.compile(r"\.(xlsx?|xlsm|ods|pdf|docx?|hwpx?|pptx?|html?)(\.meta)?$", re.I)
 TABLE = re.compile(r"\.(csv|tsv)$", re.I)
 SHIPPED_FOLDER = re.compile(r"^Assets/(.*/)?(StreamingAssets|Resources)/", re.I)
 SHIPPED_DATA = re.compile(r"\.(csv|tsv|json|txt|xml|ya?ml|bytes|asset|db|sqlite)$", re.I)
@@ -31,14 +38,40 @@ LFS_TYPE = re.compile(r"\.(psd|psb|png|jpe?g|tga|tiff?|exr|wav|mp3|ogg|aiff?|fla
 BINARY = re.compile(LFS_TYPE.pattern[:-1] + r"|\.(otf|ttf|ttc|ico|dll)$", re.I)
 ARCHIVE = re.compile(r"\.(zip|7z|rar|gz|tgz|tar|unitypackage)$", re.I)
 # Output of the scenario validator holds private IDs and belongs in _private/reports.
-VALIDATOR_LOG = re.compile(r"\[(Error|Warning|Info)\] [a-z]+\.[a-z.]+ \| \w+ 행 \d+")
+# Table names may contain spaces, and findings about a whole table have no row.
+VALIDATOR_LOG = re.compile(r"\[(Error|Warning|Info)\] [a-z]+\.[a-z._]+ \| [^|\n]+( 행 \d+)?( \||$)", re.M)
 CREDENTIAL = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|\bsk-[A-Za-z0-9_-]{24}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY")
 PERSONAL_PATH = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+\w|(?<![\w.])(/[a-z])?/(Users|home)/\w+/")
 # Words of the public command dictionary and engine that also occur as private IDs.
 GENERIC = set("""show hide expr move flip dim bg cg cg_off screen shake bgm sfx say choice jump wait
     cut fade wipe noise shutter fadein fadeout flash on off stop normal thought news sound poem caption
-    nar id ko name_string_id default_slot""".split())
+    nar id ko name_string_id default_slot 악령 포엠""".split())
+
+
+# Investigation tables of one chapter: columns that must exist, and what each private column holds.
+#   text: sentences, also compared one by one    name: names and IDs, compared whole
+# Place, memo and rebuttal IDs are too short to compare alone. Their combinations are compared in secret_pairs().
+INVESTIGATION = {
+    "Scenario": ({"scene", "text", "memo"}, {"scene": "name", "text": "name", "memo": "text"}),
+    "String": ({"id", "ko"}, {"id": "name", "ko": "text"}),
+    "Character": ({"id"}, {"id": "name"}),
+    "장면표": ({"scene"}, {"scene": "name"}),
+    "호출표": ({"행동", "키"}, {}),
+    "연출표": ({"scene", "연출 지시"}, {"연출 지시": "text"}),
+    "장소": ({"장소 ID", "장소", "인접 칸"}, {"장소": "name"}),
+    "인물": ({"인물 키", "표시 이름", "성격"}, {"인물 키": "name", "표시 이름": "name", "성격": "text"}),
+    "조사점": ({"장소", "대상"}, {"대상": "text"}),
+    "메모": ({"ID", "내용"}, {"내용": "text"}),
+    "모순": ({"주장", "반증"}, {}),
+    "반론": ({"반론 ID", "대상", "발언", "제출 메모"}, {"발언": "text"}),
+    "악령 대사": ({"이름 공개 전", "이름 공개 후"}, {"이름 공개 전": "text", "이름 공개 후": "text"}),
+    "규칙": ({"키", "값"}, {}),
+}
+# IDs of one secret pair this close together count as the pair itself.
+PAIR_DISTANCE = 120
+# This many real roads in one file count as a copy of the map.
+ROADS_IN_A_MAP = 3
 
 
 class CheckError(Exception):
@@ -110,6 +143,125 @@ def private_words(root):
     return {w for w in words if len(w) >= 2 and w not in GENERIC and not w.isdigit()}
 
 
+def read_investigation(root):
+    """{chapter: {table: rows}} of every local investigation chapter. An incomplete chapter is an error."""
+    base = os.path.join(root, "_private", "investigation")
+    chapters = {}
+    for chapter in sorted(os.listdir(base)) if os.path.isdir(base) else ():
+        if not os.path.isdir(os.path.join(base, chapter)):
+            continue
+        folder = os.path.join(base, chapter, "CSV")
+        files = os.listdir(folder) if os.path.isdir(folder) else []
+        tables = chapters[chapter] = {}
+        for table, (required, _) in INVESTIGATION.items():
+            rows = []
+            for file in files:
+                # Also reads repeated downloads such as "String (1).csv".
+                if re.fullmatch(r"(?:.* - )?" + re.escape(table) + r"(?: ?\(\d+\))?\.csv", file):
+                    with open(os.path.join(folder, file), "rb") as f:
+                        text = decode(f.read())
+                    read = list(csv.DictReader(io.StringIO(text or "", newline="")))
+                    if not read or not required <= set(read[0]):
+                        raise CheckError(f"비공개 수사 원본 {table} 표를 읽을 수 없어 대조하지 못했습니다.")
+                    rows += read
+            if not rows:
+                raise CheckError(f"비공개 수사 원본 폴더에 없는 표: {table}")
+            tables[table] = rows
+    return chapters
+
+
+def sentences(cell, shortest):
+    """The whole cell, its lines and its sentences, without parts so short that ordinary text has them too."""
+    parts = [cell, *cell.splitlines(), *re.split(r"(?<=[.?!…])\s+", cell)]
+    parts = {p.strip().rstrip(".") for p in parts}
+    return {p for p in parts if len(squeeze(p)) >= shortest}
+
+
+def investigation_words(chapters):
+    words = set()
+    for tables in chapters.values():
+        for table, (_, columns) in INVESTIGATION.items():
+            for row in tables[table]:
+                for column, kind in columns.items():
+                    cell = (row.get(column) or "").strip()
+                    if kind == "text" and not (table == "String" and (row["id"] or "").startswith("name_")):
+                        words |= sentences(cell, 5)
+                    elif len(cell) >= 2 and cell not in GENERIC and not cell.isdigit():
+                        words.add(cell)
+    return words
+
+
+def document_lines(root):
+    """Long Korean lines of the planning documents kept next to the investigation tables."""
+    lines = set()
+    for folder, _, files in os.walk(os.path.join(root, "_private", "investigation")):
+        for file in files:
+            if file.lower().endswith((".txt", ".md")):
+                with open(os.path.join(folder, file), "rb") as f:
+                    for line in (decode(f.read()) or "").splitlines():
+                        if len(squeeze(line)) >= 30 and re.search("[가-힣]", line):
+                            lines.add(line.strip())
+    return lines
+
+
+def secret_pairs(chapters):
+    """(answers, roads): sets of ID pairs that give away a solution or the map when they appear together."""
+    answers, roads = set(), set()
+    ids = lambda cell: re.findall(r"[A-Za-z]+\d+|[a-z]{3,}", cell or "")
+    for tables in chapters.values():
+        for row in tables["모순"]:
+            answers.add(frozenset((row["주장"], row["반증"])))
+        for row in tables["반론"]:
+            memos = ids(row["제출 메모"])
+            answers |= {frozenset((key, m)) for m in memos for key in [row["반론 ID"], *ids(row["대상"]), *memos]}
+        for row in tables["장소"]:
+            roads |= {frozenset((row["장소 ID"], other)) for other in ids(row["인접 칸"])}
+    return {p for p in answers if len(p) == 2}, {p for p in roads if len(p) == 2}
+
+
+class PrivateFiles:
+    """Finds exact copies of local-only files. Sizes are compared first, so large archives are rarely read."""
+    TEXT = (".txt", ".md", ".html", ".htm", ".csv", ".json", ".xml")
+
+    def __init__(self, root):
+        self.sizes = {}
+        for top in ("_private", os.path.join("Assets", "_LocalOnly")):
+            for folder, _, files in os.walk(os.path.join(root, top)):
+                for file in files:
+                    path = os.path.join(folder, file)
+                    size = os.path.getsize(path)
+                    # Git may have stored text with other line ends.
+                    text = file.lower().endswith(self.TEXT)
+                    if size >= 64 and not file.endswith(".meta"):
+                        self.sizes.setdefault(self.read(path, True)[0] if text else size, []).append((path, text))
+        self.hashes = {}
+
+    @staticmethod
+    def read(path, text):
+        with open(path, "rb") as f:
+            data = f.read()
+        if text:
+            data = data.replace(b"\r\n", b"\n")
+        return len(data), hashlib.sha256(data).hexdigest()
+
+    def has(self, size, digest, text):
+        for path, is_text in self.sizes.get(size, ()):
+            if is_text == text:
+                if path not in self.hashes:
+                    self.hashes[path] = self.read(path, text)[1]
+                if self.hashes[path] == digest:
+                    return True
+        return False
+
+    def contains(self, data):
+        pointer = re.match(rb"version https://git-lfs\S*\noid sha256:([0-9a-f]{64})\nsize (\d+)", data)
+        if pointer:
+            return self.has(int(pointer[2]), pointer[1].decode(), False)
+        plain = data.replace(b"\r\n", b"\n")
+        return (self.has(len(data), hashlib.sha256(data).hexdigest(), False)
+                or self.has(len(plain), hashlib.sha256(plain).hexdigest(), True))
+
+
 def matcher(word):
     """Returns a function (text, squeezed text) -> bool."""
     short = squeeze(word)
@@ -127,7 +279,13 @@ class Checker:
     def __init__(self, root):
         self.root = root
         self.words = private_words(root)
-        self.matchers = [matcher(w) for w in self.words or ()]
+        self.chapters = read_investigation(root)
+        words = (self.words or set()) | investigation_words(self.chapters) | document_lines(root)
+        # Plain IDs are looked up among the words of a file. Everything else is searched for.
+        self.ids = {w for w in words if re.fullmatch(r"\w+", w, re.A)}
+        self.matchers = [matcher(w) for w in words - self.ids]
+        self.answers, self.roads = secret_pairs(self.chapters)
+        self.files = PrivateFiles(root)
         self.guids = self.local_guids()
         self.personal = [os.path.abspath(root).replace("\\", "/").lower()]
         email = subprocess.run(["git", "config", "user.email"], cwd=root, capture_output=True).stdout.decode().strip()
@@ -152,7 +310,17 @@ class Checker:
 
     def count_private(self, text):
         squeezed = squeeze(text)
-        return sum(1 for match in self.matchers if match(text, squeezed))
+        found = self.ids.intersection(re.findall(r"\w+", text, re.A))
+        return len(found) + sum(1 for match in self.matchers if match(text, squeezed))
+
+    def count_pairs(self, text, pairs):
+        places = {}
+        wanted = set().union(*pairs) if pairs else ()
+        for token in re.finditer(r"\w+", text, re.A):
+            if token[0] in wanted:
+                places.setdefault(token[0], []).append(token.start())
+        return sum(any(abs(a - b) <= PAIR_DISTANCE for a in places.get(x, ()) for b in places.get(y, ()))
+                   for x, y in map(tuple, pairs))
 
     def path(self, name):
         # Resource files are named after their ID.
@@ -164,12 +332,16 @@ class Checker:
             self.add(name, "비공개 전용 경로")
         if DOCUMENT.search(name):
             self.add(name, "원본 문서 형식")
+        if LFS_TYPE.search(name) and not name.startswith(PUBLIC_MEDIA):
+            self.add(name, "공개 승인 목록 밖의 이미지·음원·영상")
         if TABLE.search(name) and not name.startswith(PUBLIC_CSV):
             self.add(name, "합성 데이터 폴더 밖의 표 파일")
         if SHIPPED_FOLDER.search(name) and SHIPPED_DATA.search(name) and not name.startswith(SHIPPED_ALLOWED):
             self.add(name, "빌드에 자동 포함되는 폴더의 데이터")
 
     def content(self, name, data):
+        if self.files.contains(data):
+            self.add(name, "비공개 폴더의 파일과 같은 내용")
         text = decode(data)
         if text is None:
             if not BINARY.search(name):
@@ -180,6 +352,10 @@ class Checker:
         hits = self.count_private(text)
         if hits:
             self.add(name, f"실제 시나리오의 문장 또는 ID {hits}종")
+        if self.count_pairs(text, self.answers):
+            self.add(name, "실제 추리 정답 조합")
+        if self.count_pairs(text, self.roads) >= ROADS_IN_A_MAP:
+            self.add(name, "실제 장소 연결 구조")
         if any(g in self.guids for g in re.findall(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", text)):
             self.add(name, "로컬 전용 에셋 GUID 참조")
         if VALIDATOR_LOG.search(text):
@@ -296,6 +472,8 @@ def main(argv=None):
 
     if checker.words is None:
         print("주의: 이 PC에 비공개 원본이 없어 실제 문장과 ID는 대조하지 못했습니다.")
+    if not checker.chapters:
+        print("주의: 이 PC에 비공개 수사 원본이 없어 수사 데이터는 대조하지 못했습니다.")
     for name, problem in checker.problems:
         print(f"문제: {name}: {problem}")
     print(f"검사 {count}개, 문제 {len(checker.problems)}건: {'실패' if checker.problems else '통과'}")

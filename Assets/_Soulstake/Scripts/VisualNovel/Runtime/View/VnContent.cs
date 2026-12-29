@@ -27,6 +27,8 @@ namespace Soulstake.VisualNovel
         [Tooltip("Optional review shortcuts.")]
         public TextAsset Shortcuts;
         public VnResourceCatalog Catalog;
+        [Tooltip("The scenes are independent and picked by another system, such as the investigation.")]
+        public bool SceneCollection;
         [Tooltip("Set by the editor when the original tables are unavailable. Blocks playback of the older copy.")]
         public List<VnSourceProblem> SourceProblems = new List<VnSourceProblem>();
 
@@ -49,7 +51,8 @@ namespace Soulstake.VisualNovel
                 Strings = Bytes(Strings),
                 Characters = Bytes(Characters),
                 Overlay = Bytes(Overlay),
-                Shortcuts = Bytes(Shortcuts)
+                Shortcuts = Bytes(Shortcuts),
+                SceneCollection = SceneCollection
             }, mode, report);
             if (scenario != null) VnResourceCatalog.Check(scenario, Catalog, report);
             return scenario;

@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
 
 namespace Soulstake.VisualNovel
 {
@@ -13,6 +14,8 @@ namespace Soulstake.VisualNovel
         public VnStatus Status;
         public string LastScene;
         public IReadOnlyList<string> Choices;
+        /// <summary>Scenes played to their end, also when a later one was cancelled or failed.</summary>
+        public IReadOnlyList<string> CompletedScenes;
         public string Error;
     }
 
@@ -30,11 +33,14 @@ namespace Soulstake.VisualNovel
         [SerializeField] private VnAudioView _audio;
         [SerializeField] private VnChoiceView _choices;
         [SerializeField] private VnAdvanceArea _advanceArea;
+        [SerializeField] private Image _backdrop;
         [SerializeField] private InputAction _advanceAction;
 
         private VnRunner _runner;
         private VnResourceCatalog _catalog;
         private TMP_FontAsset _font;
+        private Canvas _canvas;
+        private GraphicRaycaster _raycaster;
         private bool _advanceRequested;
         private int _blockedFrame = -1;
         private bool _running;
@@ -49,6 +55,30 @@ namespace Soulstake.VisualNovel
         public VnAudioView Audio => _audio;
         public VnChoiceView Choices => _choices;
         public VnSettings Settings => _settings;
+
+        /// <summary>
+        /// Draws and takes input. Turn off to let another screen show and be clicked. Playback itself is not
+        /// touched, unlike deactivating the object, which cancels it.
+        /// </summary>
+        public bool Shown
+        {
+            get => Canvas.enabled;
+            set
+            {
+                Canvas.enabled = value;
+                (_raycaster != null ? _raycaster : _raycaster = GetComponent<GraphicRaycaster>()).enabled = value;
+                if (!value) _advanceRequested = false;
+            }
+        }
+
+        /// <summary>Black behind every picture. Turn off to play over another screen.</summary>
+        public bool Backdrop
+        {
+            get => _backdrop.enabled;
+            set => _backdrop.enabled = value;
+        }
+
+        private Canvas Canvas => _canvas != null ? _canvas : _canvas = GetComponent<Canvas>();
 
         /// <summary>Skips flash and shake visuals. Timing stays the same.</summary>
         public bool ReduceMotion { get; set; }
@@ -105,6 +135,25 @@ namespace Soulstake.VisualNovel
             _advanceRequested = false;
             _running = true;
             Runner.Start(scenario);
+            // The last picture of an earlier playback must not stay for another frame.
+            Render(0);
+        }
+
+        /// <summary>
+        /// Plays the listed scenes in order as one request with one <see cref="Finished"/>. A list that cannot be
+        /// played changes nothing and leaves the current playback alone.
+        /// </summary>
+        public bool TryPlay(VnScenario scenario, VnResourceCatalog catalog, IReadOnlyList<string> scenes, out string error)
+        {
+            error = VnRunner.SequenceError(scenario, scenes);
+            if (error != null) return false;
+            Cancel();
+            _catalog = catalog;
+            _advanceRequested = false;
+            _running = true;
+            var started = Runner.TryStart(scenario, scenes, out error);
+            Render(0);
+            return started;
         }
 
         /// <summary>Starts at a step with the stage computed from the commands before it.</summary>
@@ -140,7 +189,10 @@ namespace Soulstake.VisualNovel
         /// <summary>Ignores advance input for this frame. Used by buttons that share a key with it.</summary>
         public void BlockAdvanceThisFrame() => _blockedFrame = Time.frameCount;
 
-        private void OnAdvanceAction(InputAction.CallbackContext context) => RequestAdvance();
+        private void OnAdvanceAction(InputAction.CallbackContext context)
+        {
+            if (Shown) RequestAdvance();
+        }
 
         private void OnChosen(int index)
         {
@@ -176,6 +228,7 @@ namespace Soulstake.VisualNovel
             Status = status,
             LastScene = Runner.Group?.Scene.Id,
             Choices = Runner.ChoicesMade.ToArray(),
+            CompletedScenes = Runner.CompletedScenes.ToArray(),
             Error = Runner.Error
         };
 
