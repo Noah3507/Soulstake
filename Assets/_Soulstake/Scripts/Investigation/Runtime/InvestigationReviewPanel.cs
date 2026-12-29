@@ -153,9 +153,19 @@ namespace Soulstake.Investigation
             }
         });
 
-        /// <summary>Gives the memos the special talk asks for. Receiving them in play is a later step.</summary>
+        /// <summary>Gives the memos the special talk asks for.</summary>
         public void GiveTalkMemos() => StartWith(s =>
             s.Memos.AddRange(TalkConditions().Where(c => c.Kind == CallConditionKind.HasMemo && !c.Negated).Select(c => c.Id).Distinct().Where(m => !s.Memos.Contains(m))));
+
+        /// <summary>Everyone at full favor. Testimonies still have their other conditions.</summary>
+        public void FillFavor() => StartWith(s =>
+            s.Favor = Data.People.Where(p => p.HasFavor).Select(p => new PersonFavor { Person = p.Id, Value = Data.MaxFavor }).ToList());
+
+        /// <summary>As if every contradiction a testimony waits for had been shown. Gives no memo.</summary>
+        public void SolveClaims() => StartWith(s => s.Solved = Data.Memos.SelectMany(m => m.NeedsSolved).Distinct().ToList());
+
+        /// <summary>As if every spot had been looked at, for scenes that depend on it. Gives no memo.</summary>
+        public void ExamineEverything() => StartWith(s => s.Examined = Data.Spots.Select(p => p.Id).ToList());
 
         /// <summary>Full, half, low and full again, for the lines of the demon.</summary>
         public void ChangeIncense() => StartWith(s =>
@@ -193,6 +203,9 @@ namespace Soulstake.Investigation
                 AddButton("특별 대화의 방문 수: 1곳 모자라게", () => VisitPlaces(1));
                 AddButton("특별 대화의 방문 수: 채우기", () => VisitPlaces(0));
                 AddButton("특별 대화의 메모: 받기", GiveTalkMemos);
+                AddButton("호감도 가득 채우기", FillFavor);
+                AddButton("선행 모순 모두 해결한 상태로", SolveClaims);
+                AddButton("조사 기록 모두 채우기 (메모 제외)", ExamineEverything);
                 AddButton("향 바꾸기 (가득, 절반, 부족)", ChangeIncense);
             }
 
@@ -248,8 +261,10 @@ namespace Soulstake.Investigation
                         $"\n마지막 그림자 규칙: {(move == null ? "-" : RuleName(move.Value.Shadow))}" +
                         $"\n방문 {state.Visited.Count}곳: {string.Join(", ", state.Visited)}" +
                         $"\n메모 {state.Memos.Count}장, 향 {state.Incense}/{Data.MaxIncense} (반 마디)" +
+                        $"\n조사 {state.Examined.Count}/{Data.Spots.Count}곳, 해결한 모순 {state.Solved.Count}개" +
+                        $"\n호감도 {string.Join(", ", state.Favor.Select(f => f.Person + " " + f.Value))}" +
                         $"\n끝난 장면 {state.PlayedScenes.Count}개" +
-                        $"\n진행 {_player.Phase}, 시점 {(_player.LookMoving ? "전환 중" : _player.LookingUp ? "악령" : "판")}, 입력 {(_player.TakesInput ? "받음" : "막음")}";
+                        $"\n진행 {_player.Phase}, 화면 {_player.Screen}, 시점 {(_player.LookMoving ? "전환 중" : _player.LookingUp ? "악령" : "판")}, 입력 {(_player.TakesInput ? "받음" : "막음")}";
                 var group = _player.Vn.Runner.Group;
                 if (_player.Phase == InvestigationPhase.Scene && group != null) text += $"\n장면 {group.Scene.Id} / 순번 {group.Step}";
             }

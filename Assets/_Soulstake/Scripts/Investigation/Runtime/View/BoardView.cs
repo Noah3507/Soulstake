@@ -43,9 +43,6 @@ namespace Soulstake.Investigation
         [Header("Panels")]
         [SerializeField] private GameObject _hud;
         [SerializeField] private GameObject _actions;
-        [SerializeField] private TMP_Text _placeName;
-        [SerializeField] private TMP_Text _people;
-        [SerializeField] private TMP_Text _memoCount;
         [SerializeField] private TMP_Text _hint;
         [SerializeField] private GameObject _bubble;
         [SerializeField] private TMP_Text _bubbleText;
@@ -294,9 +291,6 @@ namespace Soulstake.Investigation
 
             _hud.SetActive(hud);
             _actions.SetActive(look <= 0);
-            SetText(_placeName, _session.Data.FindPlace(state.Detective).Name);
-            SetText(_people, PeopleAt(state.Detective));
-            SetText(_memoCount, $"메모 {state.Memos.Count}장");
             SetText(_hint, look <= 0 ? "고개 들기  Space" : look >= 1 ? "판으로 고개 숙이기  Space" : "");
             _hint.rectTransform.anchoredPosition = new Vector2(0, look < 1 ? HintHeight : -HintHeight);
         }
