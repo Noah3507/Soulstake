@@ -144,6 +144,7 @@ namespace Soulstake.Investigation
             s.PlayedScenes.RemoveAll(replayed.Contains);
             s.Visited.Clear();
             s.Visited.Add(s.Detective);
+            s.PlayedScenes.AddRange(InvestigationRules.Scenes(Data, s, CallAction.FirstVisit, s.Detective));
             foreach (var place in Data.Places.Select(p => p.Id).Where(p => !s.Visited.Contains(p)).ToList())
             {
                 if (s.Visited.Count >= needed) break;
@@ -189,9 +190,9 @@ namespace Soulstake.Investigation
                 AddInfo("개발용 상태 만들기\n지금 상태를 복사해 바꾼 뒤 판에서 다시 시작합니다.");
                 AddButton("그림자를 탐정과 같은 칸에", ShadowOnDetective);
                 AddButton("그림자를 탐정 옆 칸에", ShadowNextToDetective);
-                AddButton("방문: 특별 대화 조건 1곳 전까지", () => VisitPlaces(1));
-                AddButton("방문: 특별 대화 조건 충족", () => VisitPlaces(0));
-                AddButton("특별 대화 조건 메모 받기", GiveTalkMemos);
+                AddButton("특별 대화의 방문 수: 1곳 모자라게", () => VisitPlaces(1));
+                AddButton("특별 대화의 방문 수: 채우기", () => VisitPlaces(0));
+                AddButton("특별 대화의 메모: 받기", GiveTalkMemos);
                 AddButton("향 바꾸기 (가득, 절반, 부족)", ChangeIncense);
             }
 

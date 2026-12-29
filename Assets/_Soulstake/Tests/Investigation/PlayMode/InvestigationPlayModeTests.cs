@@ -473,6 +473,12 @@ namespace Soulstake.Investigation.Tests
             CollectionAssert.Contains(State.PlayedScenes, "s_talk");
             _panel.VisitPlaces(1);
             Assert.AreEqual(2, State.Visited.Count, "Works backwards too.");
+            yield return null;
+            MoveAndFinish("room2");
+            yield return null;
+            MoveAndFinish("room5");
+            _panel.VisitPlaces(1);
+            CollectionAssert.Contains(State.PlayedScenes, "s_see_room5", "The place he stands on has been visited.");
             CollectionAssert.DoesNotContain(State.PlayedScenes, "s_talk");
 
             _panel.ShadowOnDetective();

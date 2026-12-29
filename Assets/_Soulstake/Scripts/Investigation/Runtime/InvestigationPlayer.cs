@@ -180,10 +180,11 @@ namespace Soulstake.Investigation
         {
             Caller.Cancel();
             Phase = InvestigationPhase.Closed;
-            Message = message;
+            // Keeps the reason a scene has just given, or a restart would hide why it fails again.
+            Message = string.IsNullOrEmpty(Message) ? message : message + "\n" + Message;
             _opening = false;
             // Before the first game nothing else draws it.
-            _board.ShowMessage(message);
+            _board.ShowMessage(Message);
         }
 
         private void PlayOpening()
