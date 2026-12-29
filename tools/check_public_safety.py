@@ -61,12 +61,18 @@ INVESTIGATION = {
     "연출표": ({"scene", "연출 지시"}, {"연출 지시": "text"}),
     "장소": ({"장소 ID", "장소", "인접 칸"}, {"장소": "name"}),
     "인물": ({"인물 키", "표시 이름", "성격"}, {"인물 키": "name", "표시 이름": "name", "성격": "text"}),
-    "조사점": ({"장소", "대상"}, {"대상": "text"}),
-    "메모": ({"ID", "내용"}, {"내용": "text"}),
+    "조사점": ({"장소", "번호", "대상", "메모"}, {"대상": "text"}),
+    "메모": ({"ID", "내용", "필요 메모", "선행 모순"}, {"내용": "text"}),
     "모순": ({"주장", "반증"}, {}),
     "반론": ({"반론 ID", "대상", "발언", "제출 메모"}, {"발언": "text"}),
     "악령 대사": ({"이름 공개 전", "이름 공개 후"}, {"이름 공개 전": "text", "이름 공개 후": "text"}),
     "규칙": ({"키", "값"}, {}),
+}
+# Interface words of the public specification that a private line happens to contain. Each one may stand in one
+# constant of one file and nowhere else, this file included, which is why only its SHA-256 is written here.
+INTERFACE_TEXT = {
+    ("Assets/_Soulstake/Scripts/Investigation/Runtime/View/InvestigationText.cs", "NothingToRecall"):
+        "dd3862e9842ac4c2c0fd86abd7c6f414611006a4b1f5a4e294dab62e6981f52e",
 }
 # IDs of one secret pair this close together count as the pair itself.
 PAIR_DISTANCE = 120
@@ -204,9 +210,23 @@ def document_lines(root):
     return lines
 
 
+def without_interface_text(name, text):
+    """Drops the exact declaration of each listed constant from its own file. A second copy there still counts."""
+    for (path, constant), digest in INTERFACE_TEXT.items():
+        if name == path:
+            for line in re.finditer(r'^[ \t]*public const string ' + constant + r' = "([^"\\\n]*)";[ \t]*\r?$', text, re.M):
+                if hashlib.sha256(line[1].encode()).hexdigest() == digest:
+                    text = text[:line.start()] + text[line.end():]
+                    break
+    return text
+
+
 def secret_pairs(chapters):
-    """(answers, roads): sets of ID pairs that give away a solution or the map when they appear together."""
-    answers, roads = set(), set()
+    """
+    (answers, roads, unlocks): sets of ID pairs that give away a solution, the map, or how something is unlocked
+    when they appear together. A spot is written place_number.
+    """
+    answers, roads, unlocks = set(), set(), set()
     ids = lambda cell: re.findall(r"[A-Za-z]+\d+|[a-z]{3,}", cell or "")
     for tables in chapters.values():
         for row in tables["모순"]:
@@ -216,7 +236,11 @@ def secret_pairs(chapters):
             answers |= {frozenset((key, m)) for m in memos for key in [row["반론 ID"], *ids(row["대상"]), *memos]}
         for row in tables["장소"]:
             roads |= {frozenset((row["장소 ID"], other)) for other in ids(row["인접 칸"])}
-    return {p for p in answers if len(p) == 2}, {p for p in roads if len(p) == 2}
+        for row in tables["메모"]:
+            unlocks |= {frozenset((row["ID"], other)) for other in ids(row["필요 메모"]) + ids(row["선행 모순"])}
+        for row in tables["조사점"]:
+            unlocks |= {frozenset((row["장소"] + "_" + row["번호"], memo)) for memo in ids(row["메모"])}
+    return tuple({p for p in pairs if len(p) == 2} for pairs in (answers, roads, unlocks))
 
 
 class PrivateFiles:
@@ -284,7 +308,7 @@ class Checker:
         # Plain IDs are looked up among the words of a file. Everything else is searched for.
         self.ids = {w for w in words if re.fullmatch(r"\w+", w, re.A)}
         self.matchers = [matcher(w) for w in words - self.ids]
-        self.answers, self.roads = secret_pairs(self.chapters)
+        self.answers, self.roads, self.unlocks = secret_pairs(self.chapters)
         self.files = PrivateFiles(root)
         self.guids = self.local_guids()
         self.personal = [os.path.abspath(root).replace("\\", "/").lower()]
@@ -319,6 +343,10 @@ class Checker:
         for token in re.finditer(r"\w+", text, re.A):
             if token[0] in wanted:
                 places.setdefault(token[0], []).append(token.start())
+        # A table keeps the place and the number of a spot in two cells.
+        for token in re.finditer(r"(?<!\w)([A-Za-z]+\d+)[\s\"'|,()\[\]:.-]+(\d+)(?!\w)", text, re.A):
+            if f"{token[1]}_{token[2]}" in wanted:
+                places.setdefault(f"{token[1]}_{token[2]}", []).append(token.start())
         return sum(any(abs(a - b) <= PAIR_DISTANCE for a in places.get(x, ()) for b in places.get(y, ()))
                    for x, y in map(tuple, pairs))
 
@@ -349,11 +377,13 @@ class Checker:
             return
         # Unity and JSON write Korean as \uXXXX.
         text = re.sub(r"\\u([0-9A-Fa-f]{4})", lambda m: chr(int(m[1], 16)), text)
-        hits = self.count_private(text)
+        hits = self.count_private(without_interface_text(name, text))
         if hits:
             self.add(name, f"실제 시나리오의 문장 또는 ID {hits}종")
         if self.count_pairs(text, self.answers):
             self.add(name, "실제 추리 정답 조합")
+        if self.count_pairs(text, self.unlocks):
+            self.add(name, "실제 해금 조건 또는 메모 획득처")
         if self.count_pairs(text, self.roads) >= ROADS_IN_A_MAP:
             self.add(name, "실제 장소 연결 구조")
         if any(g in self.guids for g in re.findall(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", text)):

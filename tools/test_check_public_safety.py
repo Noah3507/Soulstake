@@ -1,11 +1,13 @@
 """python -m unittest discover -s tools"""
 import contextlib
+import hashlib
 import io
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import check_public_safety as check
 
@@ -89,8 +91,9 @@ class PublicSafetyTest(unittest.TestCase):
             "연출표": "scene,다음 순번,종류,연출 지시\nz_hall,1,stage,[효과음: 파도가 세게 친다]\n",
             "장소": "장소 ID,장소,인접 칸\nQ1,붉은 등대,\"Q2, Q3\"\nQ2,배 창고,\"Q1, Q3\"\nQ3,시장,\"Q1, Q2\"\n",
             "인물": "인물 키,표시 이름,성격\ndallae,달래,거짓말을 하면 귀가 빨개진다\n",
-            "조사점": "장소,번호,대상\nQ1,0,부서진 유리 등롱\n",
-            "메모": "ID,내용\nN1,그날 밤 등대에 불이 꺼져 있었다.\nN2,등대지기의 장갑\n",
+            "조사점": "장소,번호,대상,메모\nQ1,0,부서진 유리 등롱,N7\nQ1,4,마른 그물,\n",
+            "메모": "ID,내용,필요 메모,선행 모순\nN1,그날 밤 등대에 불이 꺼져 있었다.,,\nN2,등대지기의 장갑,,\n"
+                    "N5,젖은 밧줄 한 묶음,\"N8, N9\",\nN6,부두에서 들은 고함,,N1\n",
             "모순": "주장,반증\nN1,N2\n",
             "반론": "반론 ID,대상,발언,제출 메모\nT1,dallae,증거가 있다면 보여 주시죠.,N3 / N4\n",
             "악령 대사": "발생 키,이름 공개 전,이름 공개 후\nany,서두를 것 없다.,서두르실 것 없습니다.\n",
@@ -116,6 +119,49 @@ class PublicSafetyTest(unittest.TestCase):
         self.assert_found("a.md", "N3과 N4를 함께 낸다", "정답 조합")
         self.assert_found("a.md", "Q1-Q2, Q2-Q3, Q3-Q1", "장소 연결")
 
+    def test_unlock_conditions_and_sources(self):
+        self.add_chapter()
+        found = "실제 해금 조건"
+        for text in ('Needs("N5", "N8")', "N9가 있으면 N5를 얻는다", "| N6 |\n| N1 |", "Q1_0: N7", "Q1,0,무언가,N7", "| Q1 | 0 | N7 |", "N7은 Q1의 0번이 아니라 Q1 0"):
+            self.assert_found("a.md", text, found)
+        self.write("a.md", "N5와 N1, Q1_4와 N7, Q1,10,N7, Q10,0,N7\n" + "가" * 200 + "\nN8과 N9, N6\n")
+        self.git("add", "a.md")
+        code, out = self.run_check()
+        self.assertEqual(0, code, out)
+
+    def test_interface_text_is_allowed_in_one_constant_only(self):
+        self.add_chapter()
+        phrase = "아무도 없었어요"  # Part of nothing public: the invented chapter has it inside a line.
+        self.write("_private/investigation/x/CSV/악령 대사.csv", f"발생 키,이름 공개 전,이름 공개 후\nany,{phrase},{phrase}\n")
+        path, line = "Texts.cs", f'    public const string Nothing = "{phrase}";\n'
+        rule = {(path, "Nothing"): hashlib.sha256(phrase.encode()).hexdigest()}
+        with mock.patch.object(check, "INTERFACE_TEXT", rule):
+            for end in ("\n", "\r\n"):
+                self.write(path, ("class Texts\n{\n" + line + "}\n").replace("\n", end))
+                self.git("add", path)
+                code, out = self.run_check()
+                self.assertEqual(0, code, out)
+            self.git("rm", "-q", "--cached", "-f", path)
+            same = "실제 시나리오"
+            self.assert_found("Other.cs", line, same)
+            self.assert_found("docs/Texts.cs", line, same)
+            self.assert_found(path, line + f"// {phrase}\n", same)
+            self.assert_found(path, line + line, same)
+            self.assert_found(path, line.replace("Nothing", "Other"), same)
+            self.assert_found(path, line.replace(phrase, phrase + " 정말"), same)
+            self.assert_found(path, line.rstrip() + " // x\n", same)
+            self.assert_found(path, line + "z_hall_001\n", same)
+            self.assert_found(path, line + "문은 열려 있었고요.\n", same)
+            self.assert_found(path, line + "N1 N2\n", "정답 조합")
+            self.assert_found(path, line + "N5 N8\n", "해금 조건")
+        self.assert_found(path, line, "실제 시나리오")
+
+    def test_interface_text_names_a_file_without_the_phrase(self):
+        for (path, constant), digest in check.INTERFACE_TEXT.items():
+            self.assertTrue(path.endswith(".cs"))
+            self.assertRegex(constant, r"^\w+$")
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
     def test_short_ids_and_ordinary_words_pass(self):
         self.add_chapter()
         self.write("a.md", "N1 하나, Q1 하나, any, segments, 네. 표정, 시작, 수첩\n" + "가" * 200 + "\nN2\n")
@@ -134,7 +180,6 @@ class PublicSafetyTest(unittest.TestCase):
         self.assert_found("docs/other.txt", "처음 읽는 안내문입니다.\n" * 8, same)
         self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/a.png", picture, same)
         self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/b.png", picture + b"2", same)
-        import hashlib
         pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{hashlib.sha256(picture).hexdigest()}\nsize {len(picture)}\n"
         self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/c.png", pointer, same)
         self.assert_found("Assets/_Soulstake/Art/new.png", "version https://git-lfs.github.com/spec/v1\n", "승인 목록 밖")
