@@ -39,6 +39,7 @@ macOS 빌드에는 Unity Hub에서 해당 에디터의 macOS Build Support 모�
 - [AI 협업 및 교차검수 절차](AI_WORKFLOW.md)
 - [개발 계획](DEVELOPMENT_PLAN.md)
 - [비주얼노벨 시스템](VISUAL_NOVEL.md)
+- [수사 시스템](INVESTIGATION.md)
 - [진행 상황](PROGRESS.md)
 - [결정 기록](DECISION_LOG.md)
 - [미확정 사항](OPEN_ISSUES.md)

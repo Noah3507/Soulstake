@@ -74,6 +74,22 @@ player.Play(scenario, content.Catalog);
 player.Clear(); // 마지막 화면을 지울 때
 ```
 
+### 장면 목록 재생
+
+서로 이어지지 않은 장면은 `VnPlayer.TryPlay(scenario, catalog, scenes, out error)`로 순서대로 재생합니다. `Finished`는 요청마다 한 번 발생하고, `VnResult.CompletedScenes`에 끝까지 재생한 장면이 들어 있습니다. 빈 목록, 없는 장면, 중복 장면, `jump`나 `choice`가 있는 장면은 시작 전에 거절하며 재생 중이던 장면은 그대로 둡니다.
+
+장면 모음은 `VnContent`의 `Scene Collection`을 켭니다. 장면이 이어지지 않는다는 경고만 사라지고 나머지 검증은 같습니다.
+
+### 다른 화면과 함께 사용
+
+| 기능 | 용도 |
+| --- | --- |
+| `VnRunner.StepCue` | 대사 직전에 호출. 조건을 반환하면 참이 될 때까지 대사를 숨기고 입력을 막음 |
+| `VnPlayer.Shown` | 화면과 입력을 함께 끄고 켬. 재생은 취소되지 않음 |
+| `VnPlayer.Backdrop` | 검은 바탕. 끄면 뒤 화면이 보임 |
+
+사용 예는 [수사 시스템](INVESTIGATION.md)의 `VnSceneCaller`입니다.
+
 ## 실제 시나리오 연결
 
 1. 원본 CSV를 `_private/scenario/`에 둡니다. 파일 이름은 `Scenario.csv` 또는 `아무 이름 - Scenario.csv` 형식이며 String, Character도 같습니다.
