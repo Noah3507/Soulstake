@@ -21,6 +21,7 @@ namespace Soulstake.Investigation
         [SerializeField] private InvestigationButton _ask;
         [SerializeField] private InvestigationButton _accuse;
         [SerializeField] private GameObject _talk;
+        [SerializeField] private TMP_Text _talkLabel;
         [Tooltip("In the order of the enum.")]
         [SerializeField] private InvestigationButton[] _approaches;
         [SerializeField] private InvestigationButton _notebook;
@@ -42,6 +43,8 @@ namespace Soulstake.Investigation
         public InvestigationPerson Person { get; private set; }
         public IReadOnlyList<InvestigationButton> PersonTabs => _tabs.FindAll(t => t.gameObject.activeSelf);
         public string Favor => _favor.text;
+        public TMP_Text PlaceName => _placeName;
+        public string TalkLabel => _talkLabel.text;
         public InvestigationButton SearchButton => _search;
         public InvestigationButton AskButton => _ask;
         public InvestigationButton AccuseButton => _accuse;
@@ -126,11 +129,13 @@ namespace Soulstake.Investigation
 
         private void ShowApproaches()
         {
+            // Here, so the results below the buttons stay readable.
+            var label = InvestigationText.TalkLabel(InvestigationRules.Favor(_session.State, Person.Id) >= _session.Data.MaxFavor);
+            if (_talkLabel.text != label) _talkLabel.text = label;
             foreach (var approach in Approaches)
             {
                 var block = InvestigationRules.CanTalk(_session.Data, _session.State, Person, approach);
-                var note = block == ApproachBlock.FullFavor ? InvestigationText.FullFavor
-                    : block == ApproachBlock.NothingToRecall ? InvestigationText.NothingToRecall
+                var note = block == ApproachBlock.NothingToRecall ? InvestigationText.NothingToRecall
                     : !_session.State.Tried.Contains(InvestigationRules.TriedKey(Person, approach)) ? ""
                     : Array.IndexOf(Person.Likes, approach) >= 0 ? InvestigationText.Worked : InvestigationText.DidNotWork;
                 ApproachButton(approach).Show(InvestigationLoader.ApproachNames[approach], note, block == ApproachBlock.None);

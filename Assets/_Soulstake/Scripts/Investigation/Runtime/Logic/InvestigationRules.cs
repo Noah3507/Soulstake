@@ -159,12 +159,15 @@ namespace Soulstake.Investigation
         public static string TriedKey(InvestigationPerson person, Approach approach) => $"{person.Id}:{CallAction.Key(approach)}";
 
         /// <summary>The words of the detective, then the answer. A fitting approach gets the answer of the next favor.</summary>
-        public static List<string> TalkScenes(InvestigationData data, InvestigationState state, InvestigationPerson person, Approach approach)
+        /// <param name="broken">Scenes that must not play. Without an answer the result is empty: the words alone are no talk.</param>
+        public static List<string> TalkScenes(InvestigationData data, InvestigationState state, InvestigationPerson person, Approach approach, ICollection<string> broken = null)
         {
             var scenes = Array.IndexOf(person.Likes, approach) >= 0
                 ? Scenes(data, state, CallAction.Talk, CallAction.TalkKey(person.Id, Favor(state, person.Id) + 1))
                 : Scenes(data, state, CallAction.Refusal, person.Id);
-            if (scenes.Count > 0 && !data.ScenesWithoutApproach.Contains(scenes[0]))
+            var direct = scenes.Count > 0 && data.ScenesWithoutApproach.Contains(scenes[0]);
+            if (broken != null) scenes.RemoveAll(broken.Contains);
+            if (scenes.Count > 0 && !direct)
                 scenes.InsertRange(0, Scenes(data, state, CallAction.Approach, CallAction.Key(approach)));
             return scenes;
         }

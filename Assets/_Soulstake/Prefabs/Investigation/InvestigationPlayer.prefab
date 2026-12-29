@@ -211,7 +211,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -170, y: -326}
+  m_AnchoredPosition: {x: -70, y: -326}
   m_SizeDelta: {x: 780, y: 70}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &3413443133103683566
@@ -5219,6 +5219,7 @@ MonoBehaviour:
   _ask: {fileID: 5618725034110874539}
   _accuse: {fileID: 4351684670548037818}
   _talk: {fileID: 4668516686798027025}
+  _talkLabel: {fileID: 5194153349511782102}
   _approaches:
   - {fileID: 7762197496431227164}
   - {fileID: 61753851546400871}
@@ -9025,7 +9026,7 @@ RectTransform:
   m_GameObject: {fileID: 6125031035174070906}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 6416005503905441543}
@@ -13028,7 +13029,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 1
+  m_TextWrappingMode: 0
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}

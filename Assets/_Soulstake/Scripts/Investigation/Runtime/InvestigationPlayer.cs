@@ -483,7 +483,8 @@ namespace Soulstake.Investigation
         {
             _board.ShowMessage(Message);
             _board.Render(dt, _look, _dim, Phase == InvestigationPhase.Free || Phase == InvestigationPhase.Walking,
-                Phase == InvestigationPhase.Free && Screen == InvestigationScreen.Board && !_lookUp && !LookMoving);
+                Phase == InvestigationPhase.Free && Screen == InvestigationScreen.Board && !_lookUp && !LookMoving,
+                Screen == InvestigationScreen.Board);
             _actions.Refresh();
             // Out of the way while the demon is in view.
             _search.SetVisible(Screen == InvestigationScreen.Search && !_lookUp && _look <= 0);

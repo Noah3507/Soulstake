@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Soulstake.VisualNovel;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
@@ -184,6 +185,21 @@ namespace Soulstake.Investigation.Tests
         // ---- People ----
 
         [UnityTest]
+        public IEnumerator PlaceName_IsReallyVisible()
+        {
+            yield return StartAt("room5");
+            Assert.AreEqual("온실", Actions.PlaceName.text);
+            Assert.IsTrue(Actions.PlaceName.isActiveAndEnabled);
+            var name = new Vector3[4];
+            var tab = new Vector3[4];
+            Actions.PlaceName.rectTransform.GetWorldCorners(name);
+            Actions.PersonTabs[0].Rect.GetWorldCorners(tab);
+            Assert.Less(name[0].x + Actions.PlaceName.preferredWidth * Actions.PlaceName.transform.lossyScale.x, tab[0].x, "The people stand right of it.");
+            foreach (var rect in Board.GetComponentsInChildren<RectTransform>(true))
+                Assert.AreNotEqual(0, rect.lossyScale.x, rect.name);
+        }
+
+        [UnityTest]
         public IEnumerator PersonTabs_ChangeEverythingAboutThePerson()
         {
             Assert.IsNull(Actions.Person, "Nobody lives at the start.");
@@ -220,6 +236,7 @@ namespace Soulstake.Investigation.Tests
             var listen = Actions.ApproachButton(Approach.Listen);
             var ask = Actions.ApproachButton(Approach.Ask);
             Assert.AreEqual("", listen.Note);
+            StringAssert.DoesNotContain(InvestigationText.FullFavor, Actions.TalkLabel);
             yield return Click(listen);
             CollectionAssert.AreEqual(new[] { "s_way_listen", "s_gardener_no" }, State.Request.Scenes);
             yield return Finish();
@@ -231,7 +248,9 @@ namespace Soulstake.Investigation.Tests
                 yield return Finish();
             }
             Assert.AreEqual("호감도 ●●", Actions.Favor);
-            Assert.AreEqual(InvestigationText.FullFavor, ask.Note);
+            Assert.AreEqual(InvestigationText.Worked, ask.Note);
+            Assert.AreEqual(InvestigationText.DidNotWork, listen.Note, "Results stay readable.");
+            StringAssert.Contains(InvestigationText.FullFavor, Actions.TalkLabel);
             Assert.IsFalse(ask.Usable);
             yield return Click(ask);
             Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
@@ -290,6 +309,21 @@ namespace Soulstake.Investigation.Tests
             Assert.IsFalse(_player.TryExamine("room5_1"));
             yield return Finish();
             Assert.AreEqual(1, State.Examined.Count);
+            yield return Click(Search.LeaveButton);
+
+            // The same through the button. The input module joins clicks of one frame, so it is called directly.
+            State.Favor.Clear();
+            var area = Actions.ApproachButton(Approach.Ask).GetComponentInChildren<BoardClickArea>();
+            var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            for (var i = 0; i < 2; i++)
+            {
+                area.OnPointerDown(pointer);
+                area.OnPointerClick(pointer);
+            }
+            Assert.AreEqual(InvestigationPhase.Scene, _player.Phase);
+            Assert.AreEqual(1, InvestigationRules.Favor(State, "gardener"));
+            yield return Finish();
+            Assert.AreEqual(1, InvestigationRules.Favor(State, "gardener"));
         }
 
         [UnityTest]
@@ -366,9 +400,10 @@ namespace Soulstake.Investigation.Tests
         public IEnumerator Notebook_BlocksTheBoard()
         {
             yield return StartAt("room5");
-            var far = At("room10");
+            Assert.IsTrue(Board.HintVisible);
             Assert.IsTrue(_player.TryOpenNotebook());
             yield return null;
+            Assert.IsFalse(Board.HintVisible, "Nothing to look up to now.");
             Assert.IsFalse(_player.TryMove("room2"));
             Assert.IsFalse(_player.TryAsk());
             Assert.IsFalse(_player.TryTalk(Approach.Ask));
@@ -453,6 +488,8 @@ namespace Soulstake.Investigation.Tests
             yield return Mouse(target, true);
             PlayScene();
             Skip(1);
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            Assert.IsFalse(_player.TakesInput, "Until it is let go.");
             yield return Mouse(target, false);
             yield return null;
             yield return null;
@@ -465,6 +502,26 @@ namespace Soulstake.Investigation.Tests
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
             yield return null;
             Assert.AreEqual(kind != 0, _player.LookingUp, "A new press counts, on the board only.");
+        }
+
+        [UnityTest]
+        public IEnumerator KeyHeldAtTheEnd_DoesNotTurnTheView([Values(Key.Space, Key.Enter)] Key key)
+        {
+            yield return StartAt("room5");
+            Begin(Kind.Ask);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+            yield return null;
+            PlayScene();
+            Skip(1);
+            yield return null;
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            Assert.IsFalse(_player.TakesInput);
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TakesInput);
+            Assert.IsFalse(_player.LookingUp);
+            Assert.AreEqual(1, Gained());
         }
 
         [UnityTest]

@@ -26,6 +26,7 @@ namespace Soulstake.Investigation
         };
 
         public static string NeedsFavor(int favor) => $"더 말하려 하지 않는다\n(호감도 {favor} 필요)";
+        public static string TalkLabel(bool full) => full ? "대화 · " + FullFavor : "대화";
         public static string MemoCount(int count) => $"메모 {count}장";
         public static string MemosTab(int count) => $"메모 {count}";
         public static string ScreenButton(string screen) => $"{screen} 보기";

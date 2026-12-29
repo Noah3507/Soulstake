@@ -77,7 +77,7 @@ namespace Soulstake.Investigation
             Problem = null;
             var person = PersonHere(personId);
             if (person == null || !person.HasFavor || InvestigationRules.CanTalk(Data, State, person, approach) != ApproachBlock.None) return false;
-            if (!Playable(InvestigationRules.TalkScenes(Data, State, person, approach), out scenes)) return false;
+            if (!Playable(InvestigationRules.TalkScenes(Data, State, person, approach, _broken), out scenes)) return false;
             var tried = InvestigationRules.TriedKey(person, approach);
             if (!State.Tried.Contains(tried)) State.Tried.Add(tried);
             if (Array.IndexOf(person.Likes, approach) < 0) return true;

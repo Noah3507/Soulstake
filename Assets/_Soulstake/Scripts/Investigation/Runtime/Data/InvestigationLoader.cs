@@ -414,6 +414,8 @@ namespace Soulstake.Investigation
                 }
                 Check(Spots, MemoSource.Search, Data.Spots.Where(s => s.MemoId != null).Select(s => s.MemoId).ToList());
                 Check(People, MemoSource.Testimony, Data.People.SelectMany(p => p.Testimonies).ToList());
+                foreach (var memo in Data.People.Where(p => !p.HasFavor).SelectMany(p => p.Testimonies).Select(Data.FindMemo).Where(m => m != null && m.Favor > 0))
+                    Error("invest.favor", Memos, null, "접근법이 없는 인물의 증언은 호감을 요구할 수 없습니다.", memo.Id);
             }
 
             private void CheckMemoReferences()

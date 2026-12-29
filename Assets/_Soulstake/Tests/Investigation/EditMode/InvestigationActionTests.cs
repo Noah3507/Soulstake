@@ -223,6 +223,22 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual("s_shelf_more", Examine(session, "room3_2"));
         }
 
+        [Test]
+        public void BrokenAnswer_IsNotReplacedByTheApproachLineAlone()
+        {
+            foreach (var approach in new[] { Approach.Listen, Approach.Ask })
+            {
+                var session = At("room5");
+                Assert.IsTrue(session.TryTalk("gardener", approach, out var scenes));
+                session.BeginScenes(scenes, false);
+                session.EndScenes(scenes.Take(1).ToList(), true);
+                // The same answer again.
+                session.State.Favor.Clear();
+                Refused(session, s => Talk(s, "gardener", approach));
+                Assert.IsNotNull(session.Problem);
+            }
+        }
+
         // ---- Conditions ----
 
         [Test]

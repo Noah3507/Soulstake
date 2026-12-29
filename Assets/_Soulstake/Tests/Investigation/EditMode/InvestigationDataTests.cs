@@ -86,6 +86,7 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Memos, "note2,testimony", "note2,1", "invest.memo")]
         [TestCase(InvestigationLoader.Memos, "꺼진 등불", "", "invest.memo")]
         [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,", "invest.favor")]
+        [TestCase(InvestigationLoader.Memos, "밧줄은 어제 배달했다,0", "밧줄은 어제 배달했다,1", "invest.favor")]
         [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,3", "invest.favor")]
         [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,-1", "invest.favor")]
         [TestCase(InvestigationLoader.Memos, "\"note2, note6\"", "\"note2, note66\"", "invest.reference")]
@@ -315,6 +316,29 @@ namespace Soulstake.Investigation.Tests
                 }
                 Assert.AreEqual(row[2], session.State.Memos.Count.ToString(), line);
             }
+        }
+
+        /// <summary>The expected scenes come from running the original expressions in every combination of their conditions.</summary>
+        [Test]
+        public void LocalChapter_ConvertedCallsMatchTheOriginalsInEveryState()
+        {
+            const string file = "_private/investigation/chapter01/expected_calls.csv";
+            var data = LocalChapter();
+            if (!File.Exists(file)) Assert.Ignore("비공개 예상 호출이 없어 검사하지 않았습니다.");
+            var tested = new HashSet<string>();
+            foreach (var line in File.ReadAllLines(file).Skip(1))
+            {
+                var row = line.Split(',');
+                var state = new InvestigationState { Visited = data.Places.Take(int.Parse(row[2])).Select(p => p.Id).ToList() };
+                foreach (var condition in row[3].Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var parts = condition.Split(':');
+                    (parts[0] == "has" ? state.Memos : parts[0] == "seen" ? state.Examined : state.PlayedScenes).Add(parts[1]);
+                }
+                Assert.AreEqual(row[4], string.Join(" ", InvestigationRules.Scenes(data, state, row[0], row[1])), line);
+                tested.Add(row[0] + "/" + row[1]);
+            }
+            CollectionAssert.IsSubsetOf(data.Calls.Where(c => c.All.Length + c.Any.Length > 0).Select(c => c.Action + "/" + c.Key).Distinct(), tested, "Every conditional call.");
         }
 
         [Test]
