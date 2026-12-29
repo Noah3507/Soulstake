@@ -14,6 +14,11 @@ namespace Soulstake.VisualNovel
         public byte[] Characters;
         public byte[] Overlay;
         public byte[] Shortcuts;
+        /// <summary>
+        /// The scenes are independent and another system picks which ones to play. A scene without an exit is
+        /// then normal, while jump and choice cannot be played and are errors.
+        /// </summary>
+        public bool SceneCollection;
     }
 
     /// <summary>CSV to executable scenario. Any error yields null: playback never starts on broken data.</summary>
@@ -51,7 +56,7 @@ namespace Soulstake.VisualNovel
                 group.Commands.AddRange(ordered);
             }
             foreach (var scene in scenario.Scenes) CheckCharacters(scene, report);
-            CheckFlow(scenario, report);
+            CheckFlow(scenario, files.SceneCollection, report);
 
             if (files.Shortcuts != null) VnOverlay.ReadShortcuts(files.Shortcuts, scenario, report);
             return report.HasErrors ? null : scenario;
@@ -300,7 +305,7 @@ namespace Soulstake.VisualNovel
             }
         }
 
-        private static void CheckFlow(VnScenario scenario, VnReport report)
+        private static void CheckFlow(VnScenario scenario, bool collection, VnReport report)
         {
             var next = new Dictionary<string, string>();
             var input = new HashSet<string>();
@@ -316,7 +321,11 @@ namespace Soulstake.VisualNovel
                     report.Add(VnSeverity.Warning, "flow.dead", ScenarioFile, dead.Commands.Count > 0 ? dead.Commands[0].Row : 0,
                         "jump 또는 choice 뒤에 있어 재생되지 않는 순번입니다.", scene.Id, dead.Step.ToString());
                 }
-                if (exit < 0 && scene != scenario.Scenes[scenario.Scenes.Count - 1])
+                if (collection && exit >= 0)
+                    report.Add(VnSeverity.Error, "flow.collection", ScenarioFile,
+                        scene.Groups[exit].Commands.Find(c => c.Type == VnCmd.Jump || c.Type == VnCmd.Choice).Row,
+                        "장면 모음에서는 jump와 choice를 재생할 수 없습니다.", scene.Id, scene.Groups[exit].Step.ToString());
+                if (!collection && exit < 0 && scene != scenario.Scenes[scenario.Scenes.Count - 1])
                     report.Add(VnSeverity.Warning, "flow.end", ScenarioFile, 0,
                         "마지막 장면이 아닌데 jump나 choice가 없습니다. 이 장면에서 시나리오가 끝납니다.", scene.Id);
 
@@ -335,7 +344,7 @@ namespace Soulstake.VisualNovel
                 if (next.TryGetValue(id, out var jump)) pending.Push(jump);
                 foreach (var choice in scenario.FindScene(id).Groups.SelectMany(g => g.Choices)) pending.Push(choice.Target);
             }
-            foreach (var scene in scenario.Scenes.Where(s => !reached.Contains(s.Id)))
+            foreach (var scene in scenario.Scenes.Where(s => !collection && !reached.Contains(s.Id)))
                 report.Add(VnSeverity.Warning, "flow.unreachable", ScenarioFile, 0, "첫 장면에서 도달할 수 없는 장면입니다.", scene.Id);
 
             // A cycle made only of jumps never gives control back unless it takes input.

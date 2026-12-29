@@ -1844,6 +1844,7 @@ MonoBehaviour:
   _audio: {fileID: 6485489852073582650}
   _choices: {fileID: 2682459883137987101}
   _advanceArea: {fileID: 1282330387206731378}
+  _backdrop: {fileID: 3496322946178323945}
   _advanceAction:
     m_Name: Advance
     m_Type: 1

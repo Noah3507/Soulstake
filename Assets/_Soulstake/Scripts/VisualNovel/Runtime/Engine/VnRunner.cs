@@ -32,6 +32,9 @@ namespace Soulstake.VisualNovel
         private int[] _units;
         private string _next;
         private bool _seeking;
+        private string[] _sequence;
+        private int _sequenceIndex;
+        private Func<bool> _cue;
 
         public VnRunner(VnEngineConfig config) => _config = config;
 
@@ -47,6 +50,16 @@ namespace Soulstake.VisualNovel
         /// no time, so a missing file can never leave a step waiting.
         /// </summary>
         public Func<string, float> SoundSeconds { get; set; }
+
+        /// <summary>
+        /// Called when a step starts, for staging outside this engine such as a camera move. Returns null when
+        /// there is nothing to wait for, or a check that is true once the staging has really finished. Until then
+        /// the text box stays hidden and the line does not start. Never called for the steps a seek passes over.
+        /// </summary>
+        public Func<VnGroup, Func<bool>> StepCue { get; set; }
+
+        /// <summary>Scenes played to their last step in this run, in order.</summary>
+        public List<string> CompletedScenes { get; } = new List<string>();
 
         /// <summary>Changes on every start, stop and seek. Views drop transient sounds when it changes.</summary>
         public int RunId { get; private set; }
@@ -64,6 +77,39 @@ namespace Soulstake.VisualNovel
             Reset(scenario, VnStatus.Running);
             EnterScene(scenario.Scenes[0].Id);
             Process();
+        }
+
+        /// <summary>
+        /// Plays exactly the listed scenes, one after another, as a single run. Background, cover and music carry
+        /// over like at any scene change. Nothing changes when the list is not playable.
+        /// </summary>
+        public bool TryStart(VnScenario scenario, IReadOnlyList<string> scenes, out string error)
+        {
+            error = SequenceError(scenario, scenes);
+            if (error != null) return false;
+            var copy = new string[scenes.Count];
+            for (var i = 0; i < copy.Length; i++) copy[i] = scenes[i];
+            Reset(scenario, VnStatus.Running);
+            _sequence = copy;
+            EnterScene(copy[0]);
+            Process();
+            return true;
+        }
+
+        /// <summary>Why a scene list cannot be played, or null. A list already decides the order, so jump and choice are refused.</summary>
+        public static string SequenceError(VnScenario scenario, IReadOnlyList<string> scenes)
+        {
+            if (scenes == null || scenes.Count == 0) return "재생할 장면 목록이 비어 있습니다.";
+            var seen = new HashSet<string>();
+            foreach (var id in scenes)
+            {
+                var scene = scenario.FindScene(id);
+                if (scene == null) return $"장면 {VnReport.Mask(id)}이(가) 없습니다.";
+                if (!seen.Add(id)) return $"장면 {id}이(가) 목록에 두 번 있습니다.";
+                if (scene.Groups.Exists(g => g.Jump != null || g.Choices.Count > 0))
+                    return $"장면 {id}에 jump나 choice가 있어 장면 목록으로 재생할 수 없습니다.";
+            }
+            return null;
         }
 
         public void Cancel()
@@ -92,7 +138,7 @@ namespace Soulstake.VisualNovel
             if (Phase == VnPhase.HoldingDialogue)
             {
                 _hold = Countdown(_hold, dt);
-                if (_hold <= 0) BeginContent();
+                TryBeginContent();
             }
             else if (Phase == VnPhase.Typing) TickTyping(dt);
             else if (Phase == VnPhase.ClosingText && State.Dialogue.Alpha.Done) CloseText();
@@ -236,8 +282,12 @@ namespace Soulstake.VisualNovel
             Error = null;
             _next = null;
             _effects = _hold = 0;
+            _cue = null;
+            _sequence = null;
+            _sequenceIndex = 0;
             _sounds.Clear();
             ChoicesMade.Clear();
+            CompletedScenes.Clear();
         }
 
         private void EnterScene(string id)
@@ -277,8 +327,17 @@ namespace Soulstake.VisualNovel
             }
             if (Group.Say == null && !_config.KeepDialogueDuringEffectSteps) State.Dialogue.Visible = false;
 
-            if (_hold > 0) Phase = VnPhase.HoldingDialogue;
-            else BeginContent();
+            _cue = StepCue?.Invoke(Group);
+            // The previous line belongs to the view that is about to go away.
+            if (_cue != null) State.Dialogue.Visible = false;
+            Phase = VnPhase.HoldingDialogue;
+            TryBeginContent();
+        }
+
+        private void TryBeginContent()
+        {
+            if (_cue != null && _cue()) _cue = null;
+            if (_hold <= 0 && _cue == null) BeginContent();
         }
 
         private bool BlocksStep(VnCmd type) =>
@@ -331,6 +390,9 @@ namespace Soulstake.VisualNovel
                     return;
                 }
                 var next = _next ?? Group.Jump?.Target;
+                var ended = next != null || _index + 1 >= _scene.Groups.Count;
+                if (ended) CompletedScenes.Add(_scene.Id);
+                if (ended && _sequence != null && ++_sequenceIndex < _sequence.Length) next = _sequence[_sequenceIndex];
                 if (next != null) EnterScene(next);
                 else if (_index + 1 < _scene.Groups.Count)
                 {
