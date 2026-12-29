@@ -1,0 +1,7 @@
+장소 ID,장소,가로 비율,세로 비율,실,인접 칸,첫 방문
+room2,현관,0.5,0.86,white,"room3, room5, room12",
+room3,우산 창고,0.2,0.8,,room2,
+room5,온실,0.3,0.5,tremble,"room2, room8",s_see_room5
+room12,식당,0.72,0.55,white,"room2, room8",
+room8,서고,0.5,0.28,,"room5, room10, room12",s_see_room8 → s_see_room8b
+room10,종탑,0.8,0.16,black,room8,s_see_room10

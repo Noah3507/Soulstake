@@ -1,0 +1,6 @@
+{
+    "name": "Soulstake.Investigation",
+    "rootNamespace": "Soulstake.Investigation",
+    "references": ["Soulstake.VisualNovel", "Unity.TextMeshPro", "Unity.InputSystem", "UnityEngine.UI"],
+    "autoReferenced": true
+}

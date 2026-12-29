@@ -1,0 +1,10 @@
+행동,키,장면 순서 및 조건식
+진행,intro,s_open
+진행,board,s_board
+진행,road,"() => told('s_talk') || !has('note4') || S.visited.length < 3 ? [] : ['s_talk', (has('note2') || has('note3')) && 's_talk_after']"
+첫방문,room5,s_see_room5
+첫방문,room8,s_see_room8 → s_see_room8b
+첫방문,room10,s_see_room10
+조사,room10_1,s_found
+모순,note3,s_counter
+반론승리,r1,s_win

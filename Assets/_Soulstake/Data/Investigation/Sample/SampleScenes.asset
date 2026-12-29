@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 387930b89da600840b53cb25c281522e, type: 3}
+  m_Name: SampleScenes
+  m_EditorClassIdentifier: Soulstake.VisualNovel::Soulstake.VisualNovel.VnContent
+  Label: "\uACF5\uAC1C \uC0D8\uD50C \uC7A5\uBA74"
+  EndLabel: 
+  Scenario: {fileID: 4900000, guid: 4b7eed1bfc2e11641b91102a931c1cf7, type: 3}
+  Strings: {fileID: 4900000, guid: 1d3ad10f4f4b5be44a6ab93443db9234, type: 3}
+  Characters: {fileID: 4900000, guid: 6206cd38ae870a0499ca1ea3387f3196, type: 3}
+  Overlay: {fileID: 0}
+  Shortcuts: {fileID: 0}
+  Catalog: {fileID: 11400000, guid: d089f3f9f2f01b0478c2857326a24a9a, type: 2}
+  SceneCollection: 1
+  SourceProblems: []

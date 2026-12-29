@@ -1,0 +1,9 @@
+action,key,order,scene,all,any,source
+진행,intro,1,s_open,,,s_open
+진행,board,1,s_board,,,s_board
+진행,road,1,s_talk,!played:s_talk; has:note4; visited>=3,,"() => told('s_talk') || !has('note4') || S.visited.length < 3 ? [] : ['s_talk', (has('note2') || has('note3')) && 's_talk_after']"
+진행,road,2,s_talk_after,!played:s_talk; has:note4; visited>=3,has:note2; has:note3,"() => told('s_talk') || !has('note4') || S.visited.length < 3 ? [] : ['s_talk', (has('note2') || has('note3')) && 's_talk_after']"
+첫방문,room5,1,s_see_room5,,,s_see_room5
+첫방문,room8,1,s_see_room8,,,s_see_room8 → s_see_room8b
+첫방문,room8,2,s_see_room8b,,,s_see_room8 → s_see_room8b
+첫방문,room10,1,s_see_room10,,,s_see_room10
