@@ -6,5 +6,25 @@
 첫방문,room8,s_see_room8 → s_see_room8b
 첫방문,room10,s_see_room10
 조사,room10_1,s_found
+조사,room10_2,s_bell
+조사,room5_1,s_pot
+조사,room3_1,s_rack
+조사,room3_2,"() => [seen('room5', 1) ? 's_shelf_soil' : 's_shelf', has('note2') && 's_shelf_more']"
+심문,note2,s_note2
+심문,note6,"() => ['s_note6', seen('room3', 2) && 's_note6_shelf']"
+심문,note7,s_note7
+심문,note3,s_note3
+심문,note8,s_note8
+심문,note9,s_note9
+접근,listen,s_way_listen
+접근,recall,s_way_recall
+접근,ask,s_way_ask
+접근,share,s_way_share
+대화,gardener +1,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']
+대화,gardener +2,s_gardener2
+실패,gardener,s_gardener_no
+대화,cook +1,s_cook1
+대화,cook +2,s_cook2 → s_cook2_salt
+실패,cook,s_cook_no
 모순,note3,s_counter
 반론승리,r1,s_win

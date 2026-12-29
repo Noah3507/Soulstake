@@ -19,11 +19,14 @@ namespace Soulstake.Investigation.Tests
             Assert.IsNotNull(data);
             Assert.IsEmpty(report.Issues.Where(i => i.Severity != VnSeverity.Info).Select(i => i.ToString()));
             Assert.AreEqual(6, data.Places.Count);
-            Assert.AreEqual(5, data.Memos.Count);
+            Assert.AreEqual(11, data.Memos.Count);
+            Assert.AreEqual(5, data.Spots.Count);
+            Assert.AreEqual(3, data.People.Count);
+            Assert.AreEqual(2, data.MaxFavor);
             Assert.AreEqual(8, data.MaxIncense);
             Assert.AreEqual(ThreadState.Tremble, data.FindPlace("room5").Thread);
             Assert.AreEqual(ThreadState.None, data.FindPlace("room3").Thread);
-            CollectionAssert.AreEquivalent(new[] { "s_board_003", "s_talk_001" }, data.DemonViewLines);
+            CollectionAssert.AreEquivalent(new[] { "s_board_003", "s_talk_001", "s_bell_002" }, data.DemonViewLines);
             Assert.AreEqual(1, data.PendingDirections);
         }
 
@@ -70,6 +73,53 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Cues, "demon", "map", "invest.cue")]
         [TestCase(InvestigationLoader.Chapter, "detective,room2", "detective,room99", "invest.reference")]
         [TestCase(InvestigationLoader.Chapter, "shadow,", "shade,", "invest.chapter")]
+        [TestCase(InvestigationLoader.Rules, "favorMax,2", "favorMax,0", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "favorMax,2", "favorMax,1.5", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "favorMax,2", "favor,2", "invest.rule")]
+        [TestCase(InvestigationLoader.People, "부탁하기", "부탁", "invest.approach")]
+        [TestCase(InvestigationLoader.People, "부탁하기 / 내 이야기 하기", "부탁하기 / 부탁하기", "invest.approach")]
+        [TestCase(InvestigationLoader.People, ",O,bona", ",X,bona", "invest.person")]
+        [TestCase(InvestigationLoader.People, "note2 → note6 → note7", "note2 → note6", "invest.source_count")]
+        [TestCase(InvestigationLoader.People, "note2 → note6 → note7", "note2 → note6 → note7 → note2", "invest.source_count")]
+        [TestCase(InvestigationLoader.People, "note2 → note6 → note7", "note2 → note6 → note77", "invest.reference")]
+        [TestCase(InvestigationLoader.Memos, "note2,testimony", "note2,rumour", "invest.memo")]
+        [TestCase(InvestigationLoader.Memos, "note2,testimony", "note2,1", "invest.memo")]
+        [TestCase(InvestigationLoader.Memos, "꺼진 등불", "", "invest.memo")]
+        [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,", "invest.favor")]
+        [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,3", "invest.favor")]
+        [TestCase(InvestigationLoader.Memos, "온실은 잠겨 있었다,0", "온실은 잠겨 있었다,-1", "invest.favor")]
+        [TestCase(InvestigationLoader.Memos, "\"note2, note6\"", "\"note2, note66\"", "invest.reference")]
+        [TestCase(InvestigationLoader.Memos, "필요하다,2,,note3", "필요하다,2,,note33", "invest.reference")]
+        [TestCase(InvestigationLoader.Memos, "필요하다,2,,note3", "필요하다,2,,note2", "invest.reference")]
+        [TestCase(InvestigationLoader.Memos, "cook,,조사", "cook,,시작", "invest.source_count")]
+        [TestCase(InvestigationLoader.Spots, "밧줄,note4", "밧줄,", "invest.source_count")]
+        [TestCase(InvestigationLoader.Spots, "화분,", "화분,note4", "invest.source_count")]
+        [TestCase(InvestigationLoader.Spots, "밧줄,note4", "밧줄,note44", "invest.reference")]
+        [TestCase(InvestigationLoader.Spots, "room10,2", "room10,1", "invest.duplicate")]
+        [TestCase(InvestigationLoader.Spots, "화분", "", "invest.name")]
+        [TestCase(InvestigationLoader.Spots, "80, 60", "0, 60", "invest.number")]
+        [TestCase(InvestigationLoader.Spots, "80, 60", "80, -60", "invest.number")]
+        [TestCase(InvestigationLoader.CallTable, "대화,gardener +2,s_gardener2\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "대화,gardener +2", "대화,gardener +3", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "대화,cook +1", "대화,postman +1", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "실패,cook,s_cook_no\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "실패,cook", "실패,postman", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "접근,share,s_way_share\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "접근,share", "접근,shout", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "심문,note8,s_note8\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "심문,note8", "심문,note4", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "s_cook2 → s_cook2_salt", "s_cook2 그리고 s_cook2_salt", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "s_cook2 → s_cook2_salt", "s_cook2 → s_cook2", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "s_cook2 → s_cook2_salt", "s_cook2 → s_cook2_salt.", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "s_cook2 → s_cook2_salt", "s_cook2 → s_nothing", "invest.reference")]
+        [TestCase(InvestigationLoader.Calls, "seen:room5_1", "seen:room5_9", "invest.reference")]
+        [TestCase(InvestigationLoader.Calls, "has:note2,,", "has:note9,,", "invest.conditions")]
+        [TestCase(InvestigationLoader.Calls, "진행,intro,1,s_open,", "진행,intro,1,s_open,has:note1", "invest.conditions")]
+        [TestCase(InvestigationLoader.Calls, "진행,board,1", "모순,note3,1", "invest.calls")]
+        [TestCase(InvestigationLoader.Chapter, "no_approach,s_cook1", "no_approach,s_open", "invest.reference")]
+        [TestCase(InvestigationLoader.Chapter, "screen.room3_2", "screen.room3_9", "invest.reference")]
+        [TestCase(InvestigationLoader.Chapter, "안쪽", "", "invest.chapter")]
+        [TestCase(InvestigationLoader.Chapter, "no_approach", "no_aproach", "invest.chapter")]
         public void BrokenTable_IsRefusedWithItsReason(string table, string find, string replace, string code)
         {
             var report = new VnReport();
@@ -78,10 +128,69 @@ namespace Soulstake.Investigation.Tests
         }
 
         [Test]
+        public void NewColumns_AreRead()
+        {
+            var data = InvestigationTestData.Load();
+            var gardener = data.FindPerson("gardener");
+            CollectionAssert.AreEqual(new[] { Approach.Ask, Approach.Share }, gardener.Likes);
+            CollectionAssert.AreEqual(new[] { "note2", "note6", "note7" }, gardener.Testimonies);
+            Assert.AreEqual("꽃 이야기만 나오면 말이 길어진다", gardener.Temper);
+            Assert.IsTrue(gardener.Suspect);
+            Assert.IsFalse(data.FindPerson("postman").Suspect);
+            Assert.IsFalse(data.FindPerson("postman").HasFavor);
+
+            var memo = data.FindMemo("note8");
+            Assert.AreEqual((MemoKind.Testimony, "cook", "room12", 1, MemoSource.Testimony), (memo.Kind, memo.SpeakerId, memo.PlaceId, memo.Favor, memo.Source));
+            CollectionAssert.AreEqual(new[] { "note2", "note6" }, memo.Needs);
+            CollectionAssert.AreEqual(new[] { "gardener" }, memo.About);
+            CollectionAssert.AreEqual(new[] { "note3" }, data.FindMemo("note7").NeedsSolved);
+            Assert.IsNull(data.FindMemo("note1").SpeakerId);
+            Assert.AreEqual(MemoSource.Rebuttal, data.FindMemo("note10").Source);
+
+            var spot = data.FindSpot("room3_2");
+            Assert.IsNull(spot.MemoId);
+            Assert.AreEqual(("높은 선반", "room3", "안쪽", 240, 380, 500, 140), (spot.Name, spot.PlaceId, spot.Screen, spot.X, spot.Y, spot.Width, spot.Height));
+            Assert.AreEqual("note11", data.FindSpot("room3_1").MemoId);
+            Assert.IsNull(data.FindSpot("room3_1").Screen);
+            Assert.AreEqual("입구", data.MainScreens["room3"]);
+            CollectionAssert.AreEquivalent(new[] { "s_cook1" }, data.ScenesWithoutApproach);
+        }
+
+        [Test]
+        public void PlainCells_AreReadDirectly_AndLaterStepsNeverAre()
+        {
+            var data = InvestigationTestData.Load();
+            string Scenes(string action, string key) => string.Join(" ", data.Calls.Where(c => c.Action == action && c.Key == key).Select(c => c.Scene));
+            Assert.AreEqual("s_cook2 s_cook2_salt", Scenes(CallAction.Talk, "cook +2"), "In the written order.");
+            Assert.AreEqual("s_found", Scenes(CallAction.Examine, "room10_1"));
+            Assert.AreEqual("s_way_share", Scenes(CallAction.Approach, "share"));
+            Assert.AreEqual("s_see_room8 s_see_room8b", Scenes(CallAction.FirstVisit, "room8"), "Converted by hand as well, but only once.");
+            Assert.IsTrue(data.Calls.All(c => CallAction.IsActive(c.Action, c.Key)));
+            CollectionAssert.IsNotSubsetOf(new[] { "s_counter" }, data.Calls.Select(c => c.Scene));
+            CollectionAssert.IsNotSubsetOf(new[] { "s_win" }, data.Calls.Select(c => c.Scene));
+            Assert.IsFalse(CallAction.IsActive(CallAction.Progress, "defeat"));
+        }
+
+        [TestCase("심문,note6,2,s_note6_shelf,seen:room3_2", "심문,note6,2,s_note6_shelf,has:note6", "seen('room3', 2)", "has('note6')")]
+        [TestCase("조사,room3_2,3,s_shelf_more,has:note2", "조사,room3_2,3,s_shelf_more,seen:room3_2", "has('note2') && 's_shelf_more'", "seen('room3', 2) && 's_shelf_more'")]
+        public void ConditionOnWhatTheActionGives_IsRefused(string row, string changedRow, string cell, string changedCell)
+        {
+            var report = new VnReport();
+            var content = InvestigationTestData.Content;
+            var files = content.Tables.ToDictionary(t => t.Name, t => t.File.text);
+            StringAssert.Contains(row, files[InvestigationLoader.Calls]);
+            foreach (var table in new[] { InvestigationLoader.Calls, InvestigationLoader.CallTable, InvestigationLoader.Spots })
+                files[table] = files[table].Replace(row, changedRow).Replace(cell, changedCell);
+            var data = InvestigationLoader.Load(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), content.Scenes.Load(VnStagingMode.Approved, report), report);
+            Assert.IsNull(data);
+            CollectionAssert.AreEqual(new[] { "invest.unsupported" }, report.Issues.Where(i => i.Severity == VnSeverity.Error).Select(i => i.Code), string.Join("\n", report.Issues));
+        }
+
+        [Test]
         public void ForgottenCue_IsAnErrorEvenWhenAllAreForgotten()
         {
             const string rest = ",demon,[시점: 그늘지기 쪽으로 전환 후 대사 시작]\n";
-            foreach (var lines in new[] { "s_talk_001" + rest, "s_board_003" + rest + "s_talk_001" + rest })
+            foreach (var lines in new[] { "s_talk_001" + rest, "s_bell_002" + rest, "s_board_003" + rest + "s_talk_001" + rest + "s_bell_002" + rest })
             {
                 var report = new VnReport();
                 Assert.IsNull(InvestigationTestData.Load(report, InvestigationLoader.Cues, lines, ""));
@@ -178,6 +287,57 @@ namespace Soulstake.Investigation.Tests
                 session.EndScenes(move.Scenes, false);
             }
         }
+
+        [Test]
+        public void LocalChapter_FollowsTheExpectedActions()
+        {
+            const string file = "_private/investigation/chapter01/expected_actions.csv";
+            var data = LocalChapter();
+            if (!File.Exists(file)) Assert.Ignore("비공개 예상 행동이 없어 검사하지 않았습니다.");
+            var session = new InvestigationSession(data, new InvestigationConfig());
+            foreach (var line in File.ReadAllLines(file).Skip(1))
+            {
+                var row = line.Split(',');
+                IReadOnlyList<string> scenes = null;
+                var done = row[0] == "move" ? session.TryMove(row[1], out var move) && (scenes = move.Scenes) != null
+                    : row[0] == "examine" ? session.TryExamine(row[1], out scenes)
+                    : row[0] == "question" ? session.TryAsk(row[1], out scenes)
+                    : session.TryTalk(row[1], (Approach)System.Enum.Parse(typeof(Approach), row[0], true), out scenes);
+                Assert.AreEqual(row[3] != "refused", done, line);
+                if (done)
+                {
+                    Assert.AreEqual(row[3], string.Join(" ", scenes), line);
+                    if (scenes.Count > 0)
+                    {
+                        session.BeginScenes(scenes, false);
+                        session.EndScenes(scenes, false);
+                    }
+                }
+                Assert.AreEqual(row[2], session.State.Memos.Count.ToString(), line);
+            }
+        }
+
+        [Test]
+        public void LocalChapter_ReachesEverythingButTheLockedMemos() => InvestigationActionTests.CheckReachableMemos(LocalChapter());
+
+        [Test]
+        public void LocalChapter_EveryActionHasSomethingToPlay() => InvestigationActionTests.CheckNothingIsEverEmpty(LocalChapter());
+
+        [Test]
+        public void LocalChapter_SpotsFitTheirPictureAndDoNotOverlap()
+        {
+            var size = AssetDatabase.LoadAssetAtPath<InvestigationSettings>("Assets/_Soulstake/Data/Investigation/InvestigationSettings.asset").SearchSize;
+            var spots = LocalChapter().Spots;
+            RectInt Area(InvestigationSpot s) => new RectInt(s.X, s.Y, s.Width, s.Height);
+            foreach (var spot in spots)
+            {
+                Assert.IsTrue(spot.X + spot.Width <= size.x && spot.Y + spot.Height <= size.y, spot.Id);
+                foreach (var other in spots.Where(o => o != spot && o.PlaceId == spot.PlaceId && o.Screen == spot.Screen))
+                    Assert.IsFalse(Area(spot).Overlaps(Area(other)) && !(Contains(Area(spot), Area(other)) || Contains(Area(other), Area(spot))), $"{spot.Id} {other.Id}");
+            }
+        }
+
+        private static bool Contains(RectInt a, RectInt b) => a.xMin <= b.xMin && a.yMin <= b.yMin && a.xMax >= b.xMax && a.yMax >= b.yMax;
 
         [Test]
         public void LocalChapter_ShadowRulesHoldEverywhere() => InvestigationRuleTests.CheckShadowEverywhere(LocalChapter());

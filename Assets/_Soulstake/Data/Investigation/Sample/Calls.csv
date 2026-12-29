@@ -7,3 +7,10 @@ action,key,order,scene,all,any,source
 첫방문,room8,1,s_see_room8,,,s_see_room8 → s_see_room8b
 첫방문,room8,2,s_see_room8b,,,s_see_room8 → s_see_room8b
 첫방문,room10,1,s_see_room10,,,s_see_room10
+조사,room3_2,1,s_shelf_soil,seen:room5_1,,"() => [seen('room5', 1) ? 's_shelf_soil' : 's_shelf', has('note2') && 's_shelf_more']"
+조사,room3_2,2,s_shelf,!seen:room5_1,,"() => [seen('room5', 1) ? 's_shelf_soil' : 's_shelf', has('note2') && 's_shelf_more']"
+조사,room3_2,3,s_shelf_more,has:note2,,"() => [seen('room5', 1) ? 's_shelf_soil' : 's_shelf', has('note2') && 's_shelf_more']"
+심문,note6,1,s_note6,,,"() => ['s_note6', seen('room3', 2) && 's_note6_shelf']"
+심문,note6,2,s_note6_shelf,seen:room3_2,,"() => ['s_note6', seen('room3', 2) && 's_note6_shelf']"
+대화,gardener +1,1,s_gardener1_bell,has:note3; !played:s_gardener1_bell,,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']
+대화,gardener +1,2,s_gardener1,,!has:note3; played:s_gardener1_bell,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']

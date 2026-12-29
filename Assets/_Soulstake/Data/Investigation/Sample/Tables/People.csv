@@ -1,3 +1,4 @@
-인물 키,표시 이름,장소,심문 순서,용의자,Character
-gardener,정원사,room5,note2,O,bona
-cook,요리사,room12,note3,O,
+인물 키,표시 이름,장소,성격,접근법,심문 순서,용의자,Character
+gardener,정원사,room5,꽃 이야기만 나오면 말이 길어진다,부탁하기 / 내 이야기 하기,note2 → note6 → note7,O,bona
+cook,요리사,room12,말수가 적고 손이 빠르다,경청하기,note3 → note8,O,
+postman,집배원,room5,늘 다음 집으로 가는 중이다,,note9,,

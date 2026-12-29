@@ -8,5 +8,30 @@ s_see_room10,종탑 첫 방문,14,2
 s_talk,특별 대화,16,3
 s_talk_after,특별 대화 뒤,19,1
 s_found,조사,20,1
-s_counter,모순,21,1
-s_win,반론,22,1
+s_bell,종 조사,21,3
+s_pot,화분 조사,24,1
+s_rack,우산꽂이 조사,25,1
+s_shelf,선반 조사,26,1
+s_shelf_soil,"선반 조사, 화분을 본 뒤",27,1
+s_shelf_more,"선반 조사, 증언 뒤",28,1
+s_way_listen,접근,29,1
+s_way_recall,접근,30,1
+s_way_ask,접근,31,1
+s_way_share,접근,32,1
+s_gardener1,정원사 대화 1,33,1
+s_gardener1_bell,"정원사 대화 1, 요리사 증언 뒤",34,1
+s_gardener2,정원사 대화 2,35,1
+s_gardener_no,정원사 실패,36,1
+s_cook1,요리사 대화 1,37,2
+s_cook2,요리사 대화 2,39,1
+s_cook2_salt,요리사 대화 2 이어짐,40,1
+s_cook_no,요리사 실패,41,1
+s_note2,증언,42,1
+s_note6,증언,43,1
+s_note6_shelf,"증언, 선반을 본 뒤",44,1
+s_note7,증언,45,1
+s_note3,증언,46,1
+s_note8,증언,47,1
+s_note9,증언,48,1
+s_counter,모순,49,1
+s_win,반론,50,1

@@ -32,6 +32,12 @@ namespace Soulstake.Investigation
         }
     }
 
+    /// <summary>Why a person tells nothing now. In the order in which it is checked.</summary>
+    public enum TestimonyBlock { None, NothingLeft, Favor, Hiding }
+
+    /// <summary>Why an approach cannot be used now.</summary>
+    public enum ApproachBlock { None, FullFavor, NothingToRecall }
+
     /// <summary>Pure functions over data and state. Nothing here changes the state.</summary>
     public static class InvestigationRules
     {
@@ -92,6 +98,7 @@ namespace Soulstake.Investigation
             {
                 case CallConditionKind.HasMemo: holds = state.Memos.Contains(condition.Id); break;
                 case CallConditionKind.PlayedScene: holds = state.PlayedScenes.Contains(condition.Id); break;
+                case CallConditionKind.ExaminedSpot: holds = state.Examined.Contains(condition.Id); break;
                 case CallConditionKind.VisitedPlaces: holds = state.Visited.Count >= condition.Count; break;
                 default: throw new ArgumentOutOfRangeException(nameof(condition));
             }
@@ -122,6 +129,60 @@ namespace Soulstake.Investigation
             if (scenes.Count == 0 || !config.TalkWaitsForFirstVisit)
                 scenes.AddRange(OnceOnly(data, state, CallAction.Progress, CallAction.DemonTalk, broken));
             return new MoveResult(state.Detective, to, state.Shadow, shadowTo, shadow, scenes);
+        }
+
+        // ---- People and memos ----
+
+        public static int Favor(InvestigationState state, string person) => state.Favor.Find(f => f.Person == person)?.Value ?? 0;
+
+        /// <summary>The first testimony that is not in the notebook yet, or null.</summary>
+        public static InvestigationMemo NextTestimony(InvestigationData data, InvestigationState state, InvestigationPerson person) =>
+            data.FindMemo(Array.Find(person.Testimonies, m => !state.Memos.Contains(m)));
+
+        public static int TestimoniesLeft(InvestigationState state, InvestigationPerson person) => person.Testimonies.Count(m => !state.Memos.Contains(m));
+
+        public static TestimonyBlock CanAsk(InvestigationData data, InvestigationState state, InvestigationPerson person)
+        {
+            var next = NextTestimony(data, state, person);
+            if (next == null) return TestimonyBlock.NothingLeft;
+            if (Favor(state, person.Id) < next.Favor) return TestimonyBlock.Favor;
+            return next.Needs.All(state.Memos.Contains) && next.NeedsSolved.All(state.Solved.Contains) ? TestimonyBlock.None : TestimonyBlock.Hiding;
+        }
+
+        public static ApproachBlock CanTalk(InvestigationData data, InvestigationState state, InvestigationPerson person, Approach approach)
+        {
+            if (Favor(state, person.Id) >= data.MaxFavor) return ApproachBlock.FullFavor;
+            bool Recalled(InvestigationMemo memo) => memo.SpeakerId == person.Id || memo.About.Contains(person.Id);
+            return approach != Approach.Recall || state.Memos.Exists(m => Recalled(data.FindMemo(m))) ? ApproachBlock.None : ApproachBlock.NothingToRecall;
+        }
+
+        public static string TriedKey(InvestigationPerson person, Approach approach) => $"{person.Id}:{CallAction.Key(approach)}";
+
+        /// <summary>The words of the detective, then the answer. A fitting approach gets the answer of the next favor.</summary>
+        public static List<string> TalkScenes(InvestigationData data, InvestigationState state, InvestigationPerson person, Approach approach)
+        {
+            var scenes = Array.IndexOf(person.Likes, approach) >= 0
+                ? Scenes(data, state, CallAction.Talk, CallAction.TalkKey(person.Id, Favor(state, person.Id) + 1))
+                : Scenes(data, state, CallAction.Refusal, person.Id);
+            if (scenes.Count > 0 && !data.ScenesWithoutApproach.Contains(scenes[0]))
+                scenes.InsertRange(0, Scenes(data, state, CallAction.Approach, CallAction.Key(approach)));
+            return scenes;
+        }
+
+        /// <summary>Owned memos, newest first.</summary>
+        /// <param name="place">Null for all places.</param>
+        public static List<InvestigationMemo> OwnedMemos(InvestigationData data, InvestigationState state, string place = null)
+        {
+            var memos = state.Memos.Select(data.FindMemo).Where(m => place == null || m.PlaceId == place).ToList();
+            memos.Reverse();
+            return memos;
+        }
+
+        /// <summary>The memo received last, or null while there are only those from the beginning.</summary>
+        public static string NewestMemo(InvestigationData data, InvestigationState state)
+        {
+            var last = state.Memos.LastOrDefault();
+            return last == null || data.FindMemo(last).OwnedAtStart ? null : last;
         }
 
         /// <summary>

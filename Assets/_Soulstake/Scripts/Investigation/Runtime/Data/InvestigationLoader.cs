@@ -25,7 +25,10 @@ namespace Soulstake.Investigation
             Rules, Places, People, Memos, Contradictions, Rebuttals, DemonLines, Spots, CallTable, SceneTable, Directions
         };
 
-        private static readonly string[] MemoSources = { "시작", "조사", "심문", "반론" };
+        private static readonly Dictionary<string, MemoSource> MemoSources = new Dictionary<string, MemoSource>
+        {
+            ["시작"] = MemoSource.Start, ["조사"] = MemoSource.Search, ["심문"] = MemoSource.Testimony, ["반론"] = MemoSource.Rebuttal
+        };
         /// <summary>Marks a direction that needs a view change before its line.</summary>
         private const string ViewDirection = "시점:";
 
@@ -35,7 +38,7 @@ namespace Soulstake.Investigation
         {
             [Rules] = new[] { "키", "값", "단위" },
             [Places] = new[] { "장소 ID", "장소", "가로 비율", "세로 비율", "실", "인접 칸", "첫 방문" },
-            [People] = new[] { "인물 키", "표시 이름", "장소", "심문 순서", "용의자", "Character" },
+            [People] = new[] { "인물 키", "표시 이름", "장소", "성격", "접근법", "심문 순서", "용의자", "Character" },
             [Memos] = new[] { "ID", "유형", "화자", "장소", "내용", "호감", "필요 메모", "선행 모순", "반박 대상", "관련 인물", "증명", "배제", "동기 정답", "획득" },
             [Contradictions] = new[] { "주장", "반증", "장면 장소", "반박 후 장면" },
             [Rebuttals] = new[] { "반론 ID", "단계", "대상", "발언", "제출 메모", "방식", "지원", "승리 후 장면" },
@@ -47,6 +50,12 @@ namespace Soulstake.Investigation
             [Calls] = new[] { "action", "key", "order", "scene", "all", "any", "source" },
             [Cues] = new[] { "text", "view", "source" },
             [Chapter] = new[] { "key", "value" }
+        };
+
+        /// <summary>Names of the approaches in the table of people. Also shown on the buttons.</summary>
+        public static readonly IReadOnlyDictionary<Approach, string> ApproachNames = new Dictionary<Approach, string>
+        {
+            [Approach.Listen] = "경청하기", [Approach.Recall] = "기억해 주기", [Approach.Ask] = "부탁하기", [Approach.Share] = "내 이야기 하기"
         };
 
         public static InvestigationData Load(IReadOnlyDictionary<string, byte[]> files, VnScenario scenario, VnReport report)
@@ -70,7 +79,6 @@ namespace Soulstake.Investigation
             private readonly VnScenario _scenario;
             private readonly VnReport _report;
             private readonly HashSet<string> _scenes;
-            private readonly HashSet<string> _spots = new HashSet<string>();
             private readonly Dictionary<(string, string), CsvRow> _calls = new Dictionary<(string, string), CsvRow>();
 
             public Reader(Dictionary<string, CsvTable> tables, VnScenario scenario, VnReport report)
@@ -92,6 +100,7 @@ namespace Soulstake.Investigation
                 ReadSpots();
                 ReadCallTable();
                 CheckMemoReferences();
+                CheckMemoSources();
                 CheckLinkedScenes();
                 CheckSceneTable();
                 ReadChapter();
@@ -131,7 +140,12 @@ namespace Soulstake.Investigation
 
             private bool IsPlace(string id) => Data.FindPlace(id) != null;
             private bool IsMemo(string id) => Data.FindMemo(id) != null;
-            private bool IsPerson(string id) => Data.People.Exists(p => p.Id == id);
+            private bool IsPerson(string id) => Data.FindPerson(id) != null;
+            private bool IsSpot(string id) => Data.FindSpot(id) != null;
+
+            /// <summary>One name of an enum value. Enum.TryParse alone would also accept numbers and lists.</summary>
+            private static bool Named<T>(string cell, out T value) where T : struct =>
+                Enum.TryParse(cell, true, out value) && string.Equals(value.ToString(), cell, StringComparison.OrdinalIgnoreCase);
 
             // ---- Tables used now ----
 
@@ -140,11 +154,15 @@ namespace Soulstake.Investigation
                 var keys = new HashSet<string>();
                 foreach (var row in _tables[Rules].Rows)
                 {
-                    if (!Unique(keys, Rules, row, row["키"]) || row["키"] != "segments") continue;
+                    if (!Unique(keys, Rules, row, row["키"])) continue;
+                    if (row["키"] == "favorMax" && !(int.TryParse(row["값"], NumberStyles.None, CultureInfo.InvariantCulture, out Data.MaxFavor) && Data.MaxFavor >= 1))
+                        Error("invest.rule", Rules, row, "최대 호감도는 1 이상의 정수여야 합니다.", "favorMax");
+                    if (row["키"] != "segments") continue;
                     if (Number(Rules, row, "값", out var segments) && segments >= 1 && segments == (int)segments) Data.MaxIncense = (int)segments * 2;
                     else Error("invest.rule", Rules, row, "향의 마디 수는 1 이상의 정수여야 합니다.", "segments");
                 }
                 if (!keys.Contains("segments")) Error("invest.rule", Rules, null, "향의 마디 수가 없습니다.", "segments");
+                if (!keys.Contains("favorMax")) Error("invest.rule", Rules, null, "최대 호감도가 없습니다.", "favorMax");
             }
 
             private void ReadPlaces()
@@ -158,7 +176,7 @@ namespace Soulstake.Investigation
                         && (place.X < 0 || place.X > 1 || place.Y < 0 || place.Y > 1))
                         Error("invest.number", Places, row, "좌표 비율은 0과 1 사이여야 합니다.", place.Id);
                     if (string.IsNullOrWhiteSpace(place.Name)) Error("invest.name", Places, row, "장소 이름이 비어 있습니다.", place.Id);
-                    if (row["실"].Length > 0 && (!Enum.TryParse(row["실"], true, out place.Thread) || int.TryParse(row["실"], out _)))
+                    if (row["실"].Length > 0 && !Named(row["실"], out place.Thread))
                         Error("invest.thread", Places, row, "알 수 없는 명주실 상태입니다.", place.Id);
                     Data.Places.Add(place);
                 }
@@ -187,8 +205,18 @@ namespace Soulstake.Investigation
                 {
                     if (!Unique(ids, Memos, row, row["ID"])) continue;
                     Reference(IsPlace(row["장소"]), Memos, row, "장소", row["장소"]);
-                    Data.Memos.Add(new InvestigationMemo { Id = row["ID"], PlaceId = row["장소"], OwnedAtStart = row["획득"] == "시작" });
-                    if (!Array.Exists(MemoSources, s => s == row["획득"])) Error("invest.memo", Memos, row, "알 수 없는 획득 방법입니다.", row["ID"]);
+                    var memo = new InvestigationMemo
+                    {
+                        Id = row["ID"], PlaceId = row["장소"], SpeakerId = row["화자"].Length > 0 ? row["화자"] : null, Text = row["내용"],
+                        Needs = List(row["필요 메모"]), NeedsSolved = List(row["선행 모순"]), About = List(row["관련 인물"])
+                    };
+                    Data.Memos.Add(memo);
+                    if (!MemoSources.TryGetValue(row["획득"], out memo.Source)) Error("invest.memo", Memos, row, "알 수 없는 획득 방법입니다.", row["ID"]);
+                    if (!Named(row["유형"], out memo.Kind)) Error("invest.memo", Memos, row, "알 수 없는 메모 유형입니다.", row["ID"]);
+                    if (string.IsNullOrWhiteSpace(memo.Text)) Error("invest.memo", Memos, row, "내용이 비어 있습니다.", row["ID"]);
+                    if (row["호감"].Length == 0 && memo.Source != MemoSource.Testimony) continue;
+                    if (!int.TryParse(row["호감"], NumberStyles.None, CultureInfo.InvariantCulture, out memo.Favor) || memo.Favor > Data.MaxFavor)
+                        Error("invest.favor", Memos, row, "호감은 0부터 최대 호감도까지의 정수여야 합니다.", row["ID"]);
                 }
             }
 
@@ -201,14 +229,23 @@ namespace Soulstake.Investigation
                     if (string.IsNullOrWhiteSpace(row["표시 이름"])) Error("invest.name", People, row, "표시 이름이 비어 있습니다.", row["인물 키"]);
                     Reference(IsPlace(row["장소"]), People, row, "장소", row["장소"]);
                     foreach (var id in List(row["Character"])) Reference(_scenario.Characters.ContainsKey(id), People, row, "Character", id);
-                    foreach (var id in List(row["심문 순서"]))
+                    foreach (var id in List(row["심문 순서"], "→"))
                     {
                         Reference(IsMemo(id), People, row, "심문 순서", id);
                         var memo = _tables[Memos].Rows.FirstOrDefault(r => r["ID"] == id);
                         if (memo != null && memo["화자"] != row["인물 키"])
                             Error("invest.testimony", People, row, "다른 인물의 증언이 심문 순서에 있습니다.", id);
                     }
-                    Data.People.Add(new InvestigationPerson { Id = row["인물 키"], Name = row["표시 이름"], PlaceId = row["장소"] });
+                    var person = new InvestigationPerson
+                    {
+                        Id = row["인물 키"], Name = row["표시 이름"], PlaceId = row["장소"], Temper = row["성격"], Testimonies = List(row["심문 순서"], "→"), Suspect = row["용의자"] == "O"
+                    };
+                    Data.People.Add(person);
+                    if (row["용의자"].Length > 0 && !person.Suspect) Error("invest.person", People, row, "용의자 열은 O이거나 비어 있어야 합니다.", person.Id);
+                    var likes = List(row["접근법"], "/");
+                    if (likes.Any(l => !ApproachNames.Values.Contains(l)) || likes.Distinct().Count() != likes.Length)
+                        Error("invest.approach", People, row, "알 수 없거나 겹치는 접근법입니다.", person.Id);
+                    else person.Likes = likes.Select(l => ApproachNames.First(n => n.Value == l).Key).ToArray();
                 }
             }
 
@@ -226,7 +263,11 @@ namespace Soulstake.Investigation
             {
                 var values = new Dictionary<string, CsvRow>();
                 foreach (var row in _tables[Chapter].Rows)
-                    if (Unique(new HashSet<string>(values.Keys), Chapter, row, row["key"])) values[row["key"]] = row;
+                {
+                    if (!Unique(new HashSet<string>(values.Keys), Chapter, row, row["key"])) continue;
+                    values[row["key"]] = row;
+                    ReadChapterOption(row);
+                }
                 string Value(string key)
                 {
                     if (values.TryGetValue(key, out var row) && !string.IsNullOrWhiteSpace(row["value"])) return row["value"];
@@ -238,6 +279,33 @@ namespace Soulstake.Investigation
                 Data.ShadowStart = Value("shadow");
                 foreach (var (key, id) in new[] { ("detective", Data.DetectiveStart), ("shadow", Data.ShadowStart) })
                     if (id != null) Reference(IsPlace(id), Chapter, values[key], "value", id);
+            }
+
+            /// <summary>Optional rows for what the original tables leave out.</summary>
+            private void ReadChapterOption(CsvRow row)
+            {
+                const string screen = "screen.";
+                var key = row["key"];
+                var value = row["value"];
+                if (key == "no_approach")
+                {
+                    // Answers that start without the line of the approach.
+                    foreach (var id in List(value, ";"))
+                    {
+                        Reference(_calls.Any(c => c.Key.Item1 == CallAction.Talk && SceneIds(c.Value["장면 순서 및 조건식"]).Contains(id)), Chapter, row, "value", id);
+                        Data.ScenesWithoutApproach.Add(id);
+                    }
+                }
+                else if (key.StartsWith(screen))
+                {
+                    // screen.<spot> puts a spot on another screen of its place, screen.<place> names the main one.
+                    key = key.Substring(screen.Length);
+                    if (value.Length == 0) Error("invest.chapter", Chapter, row, "화면 이름이 비어 있습니다.", key);
+                    else if (IsSpot(key)) Data.FindSpot(key).Screen = value;
+                    else if (IsPlace(key)) Data.MainScreens[key] = value;
+                    else Reference(false, Chapter, row, "key", key);
+                }
+                else if (key != "chapter" && key != "detective" && key != "shadow") Error("invest.chapter", Chapter, row, "알 수 없는 챕터 설정입니다.", key);
             }
 
             // ---- The call table and what refers to it ----
@@ -253,7 +321,7 @@ namespace Soulstake.Investigation
                     var cell = row["장면 순서 및 조건식"];
                     foreach (Match m in Regex.Matches(cell, @"has\('([^']*)'\)")) Reference(IsMemo(m.Groups[1].Value), CallTable, row, "has", m.Groups[1].Value);
                     foreach (Match m in Regex.Matches(cell, @"seen\('([^']*)', *(\d+)\)"))
-                        Reference(_spots.Contains(m.Groups[1].Value + "_" + m.Groups[2].Value), CallTable, row, "seen", m.Groups[1].Value + "_" + m.Groups[2].Value);
+                        Reference(IsSpot(m.Groups[1].Value + "_" + m.Groups[2].Value), CallTable, row, "seen", m.Groups[1].Value + "_" + m.Groups[2].Value);
                     foreach (Match m in Regex.Matches(cell, @"told\('([^']*)'\)")) Reference(_scenes.Contains(m.Groups[1].Value), CallTable, row, "told", m.Groups[1].Value);
                     foreach (var id in SceneIds(cell))
                     {
@@ -286,15 +354,24 @@ namespace Soulstake.Investigation
 
             private void ReadSpots()
             {
+                var ids = new HashSet<string>();
                 foreach (var row in _tables[Spots].Rows)
                 {
                     var id = row["장소"] + "_" + row["번호"];
-                    Unique(_spots, Spots, row, id);
+                    Unique(ids, Spots, row, id);
                     Reference(IsPlace(row["장소"]), Spots, row, "장소", row["장소"]);
                     if (row["메모"].Length > 0) Reference(IsMemo(row["메모"]), Spots, row, "메모", row["메모"]);
-                    var rect = List(row["좌표 및 크기"]);
-                    if (rect.Length != 4 || rect.Any(v => !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)))
-                        Error("invest.number", Spots, row, "좌표 및 크기는 정수 4개여야 합니다.", id);
+                    if (string.IsNullOrWhiteSpace(row["대상"])) Error("invest.name", Spots, row, "조사 대상의 이름이 비어 있습니다.", id);
+                    var rect = List(row["좌표 및 크기"], ",").Select(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1).ToArray();
+                    if (rect.Length != 4 || rect.Any(n => n < 0) || rect[2] == 0 || rect[3] == 0)
+                    {
+                        Error("invest.number", Spots, row, "좌표 및 크기는 0 이상의 정수 4개여야 하고 크기는 0일 수 없습니다.", id);
+                        continue;
+                    }
+                    Data.Spots.Add(new InvestigationSpot
+                    {
+                        Id = id, PlaceId = row["장소"], Name = row["대상"], MemoId = row["메모"].Length > 0 ? row["메모"] : null, X = rect[0], Y = rect[1], Width = rect[2], Height = rect[3]
+                    });
                 }
             }
 
@@ -305,17 +382,38 @@ namespace Soulstake.Investigation
                 {
                     bool exists;
                     if (action == CallAction.FirstVisit) exists = IsPlace(key);
-                    else if (action == "조사") exists = _spots.Contains(key);
-                    else if (action == "심문") exists = IsMemo(key);
+                    else if (action == CallAction.Examine) exists = IsSpot(key);
+                    else if (action == CallAction.Testimony) exists = Data.People.Exists(p => p.Testimonies.Contains(key));
+                    else if (action == CallAction.Approach) exists = ApproachNames.Keys.Any(a => CallAction.Key(a) == key);
+                    else if (action == CallAction.Refusal) exists = Data.People.Exists(p => p.HasFavor && p.Id == key);
+                    else if (action == CallAction.Talk) exists = TalkKeys().Contains(key);
                     else if (action == "모순") exists = _tables[Contradictions].Rows.Any(r => r["주장"] == key);
                     else if (action == "반론승리") exists = _tables[Rebuttals].Rows.Any(r => r["반론 ID"] == key);
                     else continue;
                     Reference(exists, CallTable, row, "키", key);
                 }
                 foreach (var row in _tables[Places].Rows) SameCall(Places, row, "첫 방문", CallAction.FirstVisit, row["장소 ID"]);
-                foreach (var row in _tables[Spots].Rows) SameCall(Spots, row, "연결 장면", "조사", row["장소"] + "_" + row["번호"]);
+                foreach (var row in _tables[Spots].Rows) SameCall(Spots, row, "연결 장면", CallAction.Examine, row["장소"] + "_" + row["번호"]);
                 foreach (var row in _tables[Contradictions].Rows) SameCall(Contradictions, row, "반박 후 장면", "모순", row["주장"]);
                 foreach (var row in _tables[Rebuttals].Rows) SameCall(Rebuttals, row, "승리 후 장면", "반론승리", row["반론 ID"]);
+            }
+
+            private IEnumerable<string> TalkKeys() =>
+                Data.People.Where(p => p.HasFavor).SelectMany(p => Enumerable.Range(1, Data.MaxFavor).Select(n => CallAction.TalkKey(p.Id, n)));
+
+            /// <summary>Every memo to be found lies at exactly one spot, and every testimony is told exactly once.</summary>
+            private void CheckMemoSources()
+            {
+                void Check(string table, MemoSource source, List<string> given)
+                {
+                    foreach (var memo in Data.Memos)
+                    {
+                        var count = given.Count(id => id == memo.Id);
+                        if (count != (memo.Source == source ? 1 : 0)) Error("invest.source_count", table, null, "메모의 획득 방법과 이 표가 일대일로 맞지 않습니다.", memo.Id);
+                    }
+                }
+                Check(Spots, MemoSource.Search, Data.Spots.Where(s => s.MemoId != null).Select(s => s.MemoId).ToList());
+                Check(People, MemoSource.Testimony, Data.People.SelectMany(p => p.Testimonies).ToList());
             }
 
             private void CheckMemoReferences()
@@ -376,6 +474,7 @@ namespace Soulstake.Investigation
                 foreach (var row in _tables[Calls].Rows)
                 {
                     var call = new SceneCall { Action = row["action"], Key = row["key"], Scene = row["scene"] };
+                    if (!CallAction.IsActive(call.Action, call.Key)) Error("invest.calls", Calls, row, "이번 단계에서 실행하지 않는 호출입니다.", call.Key);
                     if (!int.TryParse(row["order"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) || order < 1)
                         Error("invest.number", Calls, row, "order는 1 이상의 정수여야 합니다.");
                     Unique(orders, Calls, row, $"{call.Action}/{call.Key}/{row["order"]}");
@@ -389,24 +488,62 @@ namespace Soulstake.Investigation
                 Data.Calls.AddRange(rows.OrderBy(r => r.order).Select(r => r.call));
 
                 var needed = new[] { CallAction.Intro, CallAction.Board, CallAction.DemonTalk }.Select(k => (CallAction.Progress, k))
-                    .Concat(Data.Places.Select(p => (CallAction.FirstVisit, p.Id)).Where(_calls.ContainsKey));
-                foreach (var key in needed)
-                {
-                    var converted = Data.Calls.Where(c => (c.Action, c.Key) == key).Select(c => c.Scene).ToList();
-                    if (converted.Count == 0) Error("invest.calls", Calls, null, "이번 단계에 필요한 호출이 없습니다.", key.Item2);
-                    else if (_calls.TryGetValue(key, out var source) && !converted.SequenceEqual(SceneIds(source["장면 순서 및 조건식"])))
-                        Error("invest.calls", Calls, null, "호출표에 적힌 장면이나 순서와 다릅니다.", key.Item2);
-                }
+                    .Concat(Data.Spots.Select(s => (CallAction.Examine, s.Id)))
+                    .Concat(Data.People.SelectMany(p => p.Testimonies).Select(m => (CallAction.Testimony, m)))
+                    .Concat(ApproachNames.Keys.Select(a => (CallAction.Approach, CallAction.Key(a))))
+                    .Concat(TalkKeys().Select(k => (CallAction.Talk, k)))
+                    .Concat(Data.People.Where(p => p.HasFavor).Select(p => (CallAction.Refusal, p.Id)));
+                foreach (var key in needed.Where(k => !_calls.ContainsKey(k))) Error("invest.calls", CallTable, null, "이번 단계에 필요한 호출이 없습니다.", key.Item2);
+                foreach (var pair in _calls.Where(c => CallAction.IsActive(c.Key.Item1, c.Key.Item2))) CompleteCall(pair.Key, pair.Value);
                 var pending = _calls.Keys.Count(k => !Data.Calls.Exists(c => (c.Action, c.Key) == k));
                 _report.Add(VnSeverity.Info, "invest.pending", CallTable, 0, $"참조만 검증하고 실행하지 않는 호출 {pending}건");
             }
+
+            /// <summary>
+            /// A cell with nothing but scenes is read as it is. Anything else must have been converted by hand, and the
+            /// conversion must name the same scenes and the same conditions.
+            /// </summary>
+            private void CompleteCall((string, string) key, CsvRow row)
+            {
+                var cell = row["장면 순서 및 조건식"];
+                var plain = cell.Split('→').Select(s => s.Trim()).ToList();
+                var isPlain = plain.All(_scenes.Contains) && plain.Distinct().Count() == plain.Count;
+                var converted = Data.Calls.Where(c => (c.Action, c.Key) == key).ToList();
+                if (converted.Count == 0)
+                {
+                    if (isPlain) Data.Calls.AddRange(plain.Select(s => new SceneCall { Action = key.Item1, Key = key.Item2, Scene = s }));
+                    else Error("invest.calls", CallTable, row, "조건이 있는 호출이 변환표에 없습니다.", key.Item2);
+                    return;
+                }
+                if (!converted.Select(c => c.Scene).SequenceEqual(isPlain ? plain : SceneIds(cell)))
+                    Error("invest.calls", Calls, null, "호출표에 적힌 장면이나 순서와 다릅니다.", key.Item2);
+                var conditions = converted.SelectMany(c => c.All.Concat(c.Any)).ToList();
+                if (!new HashSet<string>(conditions.Select(Name)).SetEquals(SourceConditions(cell)))
+                    Error("invest.conditions", Calls, null, "호출표에 적힌 조건과 다릅니다.", key.Item2);
+                // Scenes are decided before the action changes anything. The prototype did it the other way around, so
+                // a condition on what the action itself gives would silently mean something else here.
+                var gives = key.Item1 == CallAction.Testimony ? new[] { "has:" + key.Item2 }
+                    : key.Item1 == CallAction.Examine ? new[] { "seen:" + key.Item2, "has:" + Data.FindSpot(key.Item2)?.MemoId } : Array.Empty<string>();
+                if (conditions.Exists(c => gives.Contains(Name(c))))
+                    Error("invest.unsupported", Calls, null, "이 행동이 직접 바꾸는 상태를 조건으로 쓰는 호출은 지원하지 않습니다.", key.Item2);
+            }
+
+            /// <summary>The condition without its negation, as it is written in the table.</summary>
+            private static string Name(CallCondition c) =>
+                c.Kind == CallConditionKind.HasMemo ? "has:" + c.Id : c.Kind == CallConditionKind.PlayedScene ? "played:" + c.Id
+                    : c.Kind == CallConditionKind.ExaminedSpot ? "seen:" + c.Id : "visited>=" + c.Count;
+
+            private static IEnumerable<string> SourceConditions(string cell) =>
+                Regex.Matches(cell, @"(has|told)\('([^']*)'\)").Cast<Match>().Select(m => (m.Groups[1].Value == "has" ? "has:" : "played:") + m.Groups[2].Value)
+                    .Concat(Regex.Matches(cell, @"seen\('([^']*)', *(\d+)\)").Cast<Match>().Select(m => $"seen:{m.Groups[1].Value}_{m.Groups[2].Value}"))
+                    .Concat(Regex.Matches(cell, @"visited\.length *(?:<|>=) *(\d+)").Cast<Match>().Select(m => "visited>=" + m.Groups[1].Value));
 
             private CallCondition[] Conditions(CsvRow row, string column)
             {
                 var result = new List<CallCondition>();
                 foreach (var part in List(row[column], ";"))
                 {
-                    var m = Regex.Match(part, @"^(!?)(?:(has|played):(\w+)|visited>=(\d+))$");
+                    var m = Regex.Match(part, @"^(!?)(?:(has|played|seen):(\w+)|visited>=(\d+))$");
                     if (!m.Success)
                     {
                         Error("invest.condition", Calls, row, $"'{column}' 열의 조건을 읽을 수 없습니다.");
@@ -423,6 +560,11 @@ namespace Soulstake.Investigation
                     {
                         condition.Kind = CallConditionKind.HasMemo;
                         Reference(IsMemo(condition.Id), Calls, row, column, condition.Id);
+                    }
+                    else if (m.Groups[2].Value == "seen")
+                    {
+                        condition.Kind = CallConditionKind.ExaminedSpot;
+                        Reference(IsSpot(condition.Id), Calls, row, column, condition.Id);
                     }
                     else
                     {
