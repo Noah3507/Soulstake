@@ -77,6 +77,87 @@ class PublicSafetyTest(unittest.TestCase):
         self.assert_found("a.txt", "비밀 문장입니다", "실제 시나리오", "utf-16")
         self.assert_found("a.txt", "비밀 문장입니다", "실제 시나리오", "cp949")
 
+    def add_chapter(self):
+        """An invented chapter. Names, map and answers have nothing in common with the game."""
+        folder = "_private/investigation/x/CSV/"
+        tables = {
+            "Scenario": "scene,step,cmd,text,memo\nz_hall,1,say,z_hall_001,표정 몹시 놀란 얼굴\n",
+            "String": "id,ko\nz_hall_001,등대에는 아무도 없었어요. 문은 열려 있었고요.\nname_kim,달래\nz_hall_002,네.\n",
+            "Character": "id,name_string_id\ndallae,name_kim\n",
+            "장면표": "scene,순번 수\nz_hall,1\n",
+            "호출표": "행동,키,장면 순서 및 조건식\n첫방문,Q1,z_hall\n",
+            "연출표": "scene,다음 순번,종류,연출 지시\nz_hall,1,stage,[효과음: 파도가 세게 친다]\n",
+            "장소": "장소 ID,장소,인접 칸\nQ1,붉은 등대,\"Q2, Q3\"\nQ2,배 창고,\"Q1, Q3\"\nQ3,시장,\"Q1, Q2\"\n",
+            "인물": "인물 키,표시 이름,성격\ndallae,달래,거짓말을 하면 귀가 빨개진다\n",
+            "조사점": "장소,번호,대상\nQ1,0,부서진 유리 등롱\n",
+            "메모": "ID,내용\nN1,그날 밤 등대에 불이 꺼져 있었다.\nN2,등대지기의 장갑\n",
+            "모순": "주장,반증\nN1,N2\n",
+            "반론": "반론 ID,대상,발언,제출 메모\nT1,dallae,증거가 있다면 보여 주시죠.,N3 / N4\n",
+            "악령 대사": "발생 키,이름 공개 전,이름 공개 후\nany,서두를 것 없다.,서두르실 것 없습니다.\n",
+            "규칙": "키,값\nsegments,5\n",
+        }
+        for table, text in tables.items():
+            self.write(folder + table + ".csv", text)
+        return folder
+
+    def test_investigation_text(self):
+        self.add_chapter()
+        for text in ("문은 열려 있었고요.", "그날 밤 등대에 불이 꺼져 있었다", "거짓말을 하면 귀가 빨개진다", "증거가 있다면 보여 주시죠.",
+                     "서두르실 것 없습니다.", "[효과음: 파도가 세게 친다]", "부서진 유리 등롱", "표정 몹시 놀란 얼굴",
+                     "z_hall_001", "z_hall을 재생", "dallae", "달래가 왔다", "붉은 등대"):
+            self.assert_found("a.md", text, "실제 시나리오")
+        self.assert_found("Assets/z_hall.txt", "x", "파일 이름")
+
+    def test_investigation_answers_and_map(self):
+        self.add_chapter()
+        self.assert_found("a.cs", 'Pair("N1", "N2")', "정답 조합")
+        self.assert_found("a.md", "| N2 |\n| N1 |", "정답 조합")
+        self.assert_found("a.md", "T1: N4", "정답 조합")
+        self.assert_found("a.md", "N3과 N4를 함께 낸다", "정답 조합")
+        self.assert_found("a.md", "Q1-Q2, Q2-Q3, Q3-Q1", "장소 연결")
+
+    def test_short_ids_and_ordinary_words_pass(self):
+        self.add_chapter()
+        self.write("a.md", "N1 하나, Q1 하나, any, segments, 네. 표정, 시작, 수첩\n" + "가" * 200 + "\nN2\n")
+        self.write("Assets/_Soulstake/Data/Investigation/Sample/Tables/장소.csv", "장소 ID,장소\nA,광장\n")
+        self.write("Assets/_Soulstake/Data/Investigation/Sample/Tables/장소.csv.meta", "guid: " + "e" * 32 + "\n")
+        self.git("add", "a.md", "Assets/_Soulstake")
+        code, out = self.run_check()
+        self.assertEqual(0, code, out)
+
+    def test_copies_of_private_files(self):
+        picture = b"\x89PNG\0" + bytes(range(256))
+        self.write("_private/ref/board.png", picture)
+        self.write("_private/ref/read me.txt", "처음 읽는 안내문입니다.\r\n" * 8)
+        self.write("Assets/_LocalOnly/art.png", picture + b"2")
+        same = "비공개 폴더의 파일과 같은 내용"
+        self.assert_found("docs/other.txt", "처음 읽는 안내문입니다.\n" * 8, same)
+        self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/a.png", picture, same)
+        self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/b.png", picture + b"2", same)
+        import hashlib
+        pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{hashlib.sha256(picture).hexdigest()}\nsize {len(picture)}\n"
+        self.assert_found("Assets/_Soulstake/Data/VisualNovel/Sample/c.png", pointer, same)
+        self.assert_found("Assets/_Soulstake/Art/new.png", "version https://git-lfs.github.com/spec/v1\n", "승인 목록 밖")
+        self.assert_found("docs/prototype.html", "<p>x</p>", "원본 문서")
+
+    def test_planning_document_lines(self):
+        self.add_chapter()
+        line = "두 말이 겹치면 등대 앞에서 나란히 보여 주고 이동은 평소와 같은 조건으로 진행합니다."
+        self.write("_private/investigation/x/spec.md", "# 명세\n\n" + line + "\n")
+        self.assert_found("docs/a.md", "- " + line, "실제 시나리오")
+
+    def test_incomplete_investigation_is_never_a_pass(self):
+        folder = self.add_chapter()
+        self.assertEqual(0, self.run_check()[0])
+        os.rename(folder + "메모.csv", folder + "메모 (1).csv")
+        self.assert_found("a.md", "그날 밤 등대에 불이 꺼져 있었다", "실제 시나리오")
+        os.remove(folder + "메모 (1).csv")
+        self.assertEqual(2, self.run_check()[0])
+        self.write(folder + "메모.csv", "wrong,header\n1,2\n")
+        self.assertEqual(2, self.run_check()[0])
+        shutil.rmtree(folder)
+        self.assertEqual(2, self.run_check()[0])
+
     def test_misplaced_files(self):
         self.assert_found("_private/note.md", "x", "비공개 전용 경로")
         self.assert_found("Assets/_LocalOnly/b.txt", "x", "비공개 전용 경로")
@@ -94,6 +175,8 @@ class PublicSafetyTest(unittest.TestCase):
         self.assert_found("Assets/a.shadergraph", f'{{"m_GUID": "{GUID}"}}', "GUID")
         self.assert_found("a.md", "/c/Us" + "ers/someone/x", "개인 경로")
         self.assert_found("docs/r.md", "[Warning] " + "resource.missing | Scenario 행 5 | scene x", "검증 보고서")
+        self.assert_found("docs/r.md", "[Error] " + "invest.reference | 악령 대사 행 3 | 값", "검증 보고서")
+        self.assert_found("docs/r.md", "[Info] " + "invest.cues | 연출표 | 미적용", "검증 보고서")
         self.assert_found("a.md", "ghp_" + "a" * 36, "인증 정보")
         self.assert_found("a.md", "C:" + "\\Users\\someone\\x", "개인 경로")
         self.assert_found("a.md", "someone@example.com", "개인 경로")
