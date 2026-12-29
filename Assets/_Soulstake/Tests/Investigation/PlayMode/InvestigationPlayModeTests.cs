@@ -394,6 +394,25 @@ namespace Soulstake.Investigation.Tests
         }
 
         [UnityTest]
+        public IEnumerator Stop_ShowsTheReasonOnceWithoutOlderMessages()
+        {
+            _player.Stop("a");
+            _player.Stop("a");
+            Assert.AreEqual("a", _player.Message);
+            Assert.AreEqual("a", Board.Message);
+
+            // A scene of the opening that cannot play still tells why.
+            _panel.Data.Calls.First(c => c.Scene == "s_open").Scene = "s_none";
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("장면을 재생할 수 없습니다"));
+            _panel.StartAt(InvestigationStart.Intro);
+            Assert.AreEqual(InvestigationPhase.Closed, _player.Phase);
+            StringAssert.Contains("다시 시작해 주세요", _player.Message);
+            StringAssert.Contains("장면을 재생할 수 없습니다", _player.Message);
+            Assert.AreEqual(_player.Message, Board.Message);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator BrokenData_IsExplainedOnScreenFromTheFirstFrame()
         {
             var provider = InvestigationContent.LocalContentProvider;
@@ -455,6 +474,80 @@ namespace Soulstake.Investigation.Tests
             yield return null;
             MoveAndFinish("room5");
             Assert.AreEqual(1, State.PlayedScenes.Count(s => s == "s_see_room5"), "Subscribed once.");
+        }
+
+        /// <summary>Unity does not promise which component is disabled first.</summary>
+        public enum DisableOrder { InvestigationFirst, NovelFirst, WholeScreen }
+
+        private void SetEnabled(DisableOrder order, bool value)
+        {
+            if (order == DisableOrder.WholeScreen)
+            {
+                _player.transform.root.gameObject.SetActive(value);
+                return;
+            }
+            if (order == DisableOrder.InvestigationFirst) _player.enabled = value;
+            _player.Vn.enabled = value;
+            if (order == DisableOrder.NovelFirst) _player.enabled = value;
+        }
+
+        [UnityTest]
+        public IEnumerator Disable_RightAfterASceneEnded_KeepsThatScene([Values] DisableOrder order)
+        {
+            MoveAndFinish("room12");
+            yield return null;
+            Assert.IsTrue(_player.TryMove("room8"));
+            Skip(1);
+            CollectionAssert.AreEqual(new[] { "s_see_room8", "s_see_room8b" }, State.Request.Scenes);
+
+            // Only the novel gets its frames, so the investigation has not seen the second scene yet.
+            for (var i = 0; Runner.CompletedScenes.Count == 0; i++)
+            {
+                Assert.Less(i, 5000, "The first scene never ends.");
+                Runner.Advance();
+                _player.Vn.Step(0.05f);
+            }
+            Assert.AreEqual("s_see_room8b", Runner.Group.Scene.Id);
+            Assert.AreEqual(0, State.Request.Index, "The recorded position is one frame old.");
+
+            SetEnabled(order, false);
+            Assert.IsFalse(State.Request.Active);
+            Assert.AreEqual(1, State.PlayedScenes.Count(s => s == "s_see_room8"));
+            CollectionAssert.DoesNotContain(State.PlayedScenes, "s_see_room8b", "It had only begun.");
+            yield return null;
+            SetEnabled(order, true);
+            yield return null;
+            Skip(1);
+            yield return null;
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            Assert.AreEqual("room8", State.Detective);
+
+            MoveAndFinish("room12");
+            yield return null;
+            Assert.IsTrue(_player.TryMove("room8"));
+            Skip(1);
+            CollectionAssert.AreEqual(new[] { "s_see_room8b" }, State.Request.Scenes, "Only the unfinished scene is left.");
+            PlayScene();
+            Assert.AreEqual(1, State.PlayedScenes.Count(s => s == "s_see_room8b"));
+        }
+
+        [UnityTest]
+        public IEnumerator Disable_InTheOpening_ClosesInEveryOrder([Values] DisableOrder order)
+        {
+            _panel.StartAt(InvestigationStart.Intro);
+            Skip(0.2f);
+            SetEnabled(order, false);
+            Assert.AreEqual(InvestigationPhase.Closed, _player.Phase);
+            Assert.IsFalse(State.Request.Active);
+            CollectionAssert.IsEmpty(State.PlayedScenes);
+            yield return null;
+            SetEnabled(order, true);
+            yield return null;
+            Assert.AreEqual(InvestigationPhase.Closed, _player.Phase);
+            Assert.IsNotNull(_player.Message);
+            _panel.StartAt(InvestigationStart.Intro);
+            PlayScene();
+            CollectionAssert.AreEqual(new[] { "s_open", "s_board" }, State.PlayedScenes);
         }
 
         [UnityTest]

@@ -101,10 +101,12 @@ namespace Soulstake.Investigation
             _board.BeyondClicked -= OnBeyond;
             _board.DemonClicked -= OnDemon;
             _board.InputOpen = null;
+            // Detaching empties this list, and the position in the request may be one frame old.
+            var completed = _vn.Runner.CompletedScenes.ToArray();
             Caller.Detach();
             _vn.Runner.StepCue = null;
             if (Session == null || Phase == InvestigationPhase.Closed) return;
-            if (Session.State.Request.Active) EndRequest(Session.State.Request.Scenes.GetRange(0, Session.State.Request.Index), false);
+            if (Session.State.Request.Active) EndRequest(completed, false);
             var opening = _opening;
             ResetScreen();
             if (opening) Stop(OpeningStopped);
@@ -180,22 +182,22 @@ namespace Soulstake.Investigation
         {
             Caller.Cancel();
             Phase = InvestigationPhase.Closed;
-            // Keeps the reason a scene has just given, or a restart would hide why it fails again.
-            Message = string.IsNullOrEmpty(Message) ? message : message + "\n" + Message;
+            Message = message;
             _opening = false;
             // Before the first game nothing else draws it.
-            _board.ShowMessage(Message);
+            _board.ShowMessage(message);
         }
 
         private void PlayOpening()
         {
             PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Intro), true, false, completed =>
             {
-                if (!completed) Stop(OpeningStopped);
+                // PlayScenes has just written down why. Without it a restart that fails again explains nothing.
+                if (!completed) Stop(OpeningStopped + "\n" + Message);
                 else PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Board), false, false, all =>
                 {
                     if (all) Return();
-                    else Stop(OpeningStopped);
+                    else Stop(OpeningStopped + "\n" + Message);
                 });
             });
         }
