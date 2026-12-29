@@ -32,6 +32,10 @@ namespace Soulstake.Investigation
         [Tooltip("Distance of a resting hand from the middle of the board.")]
         [Min(0)] public float HandDistance = 240;
 
+        [Header("Search")]
+        [Tooltip("Provisional: size of the pictures the positions of the spots table refer to.")]
+        public Vector2 SearchSize = new Vector2(1600, 900);
+
         [Header("Look")]
         [Tooltip("Provisional: the board behind the dialogue of a first visit.")]
         [Range(0, 1)] public float DimOpacity = 0.65f;

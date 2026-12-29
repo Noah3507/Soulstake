@@ -43,9 +43,6 @@ namespace Soulstake.Investigation
         [Header("Panels")]
         [SerializeField] private GameObject _hud;
         [SerializeField] private GameObject _actions;
-        [SerializeField] private TMP_Text _placeName;
-        [SerializeField] private TMP_Text _people;
-        [SerializeField] private TMP_Text _memoCount;
         [SerializeField] private TMP_Text _hint;
         [SerializeField] private GameObject _bubble;
         [SerializeField] private TMP_Text _bubbleText;
@@ -89,6 +86,8 @@ namespace Soulstake.Investigation
         public RectTransform LeftHand => _leftHand;
         public Image Dim => _dim;
         public bool HudVisible => _hud.activeSelf;
+        /// <summary>How to look up or down.</summary>
+        public bool HintVisible => _hint.gameObject.activeInHierarchy;
         public bool ActionsVisible => _hud.activeSelf && _actions.activeSelf;
         public bool SamePlaceMarkVisible => _samePlaceMark.activeSelf;
         /// <summary>Null when no line is shown.</summary>
@@ -200,7 +199,7 @@ namespace Soulstake.Investigation
         /// <param name="look">0 head down, 1 head up.</param>
         /// <param name="dim">0..1, how much of the darkening for a dialogue applies.</param>
         /// <param name="moveAllowed">Neighbouring places are offered.</param>
-        public void Render(float dt, float look, float dim, bool hud, bool moveAllowed)
+        public void Render(float dt, float look, float dim, bool hud, bool moveAllowed, bool turnAllowed)
         {
             if (_session == null) return;
             var rules = _settings.Rules;
@@ -218,7 +217,7 @@ namespace Soulstake.Investigation
             RenderPlaces(board, ease, moveAllowed);
             RenderPieces(board);
             SetAlpha(_dim, dim * _settings.DimOpacity);
-            RenderPanels(look, hud);
+            RenderPanels(look, hud, turnAllowed);
         }
 
         private void RenderPlaces(BoardProjection board, float look, bool moveAllowed)
@@ -281,7 +280,7 @@ namespace Soulstake.Investigation
             }
         }
 
-        private void RenderPanels(float look, bool hud)
+        private void RenderPanels(float look, bool hud, bool turnAllowed)
         {
             var state = _session.State;
             _samePlaceMark.SetActive(_detectiveTo == _shadowTo && !DetectiveWalking && _carried >= _settings.Rules.ShadowPlacedSeconds);
@@ -294,10 +293,8 @@ namespace Soulstake.Investigation
 
             _hud.SetActive(hud);
             _actions.SetActive(look <= 0);
-            SetText(_placeName, _session.Data.FindPlace(state.Detective).Name);
-            SetText(_people, PeopleAt(state.Detective));
-            SetText(_memoCount, $"메모 {state.Memos.Count}장");
             SetText(_hint, look <= 0 ? "고개 들기  Space" : look >= 1 ? "판으로 고개 숙이기  Space" : "");
+            _hint.gameObject.SetActive(turnAllowed);
             _hint.rectTransform.anchoredPosition = new Vector2(0, look < 1 ? HintHeight : -HintHeight);
         }
 

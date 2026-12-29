@@ -13,19 +13,30 @@ namespace Soulstake.Investigation
         public int Step;
         /// <summary>The view to return to afterwards.</summary>
         public bool ReturnToDemonView;
+        /// <summary>Started from the search screen, which is shown again afterwards.</summary>
+        public bool ReturnToSearch;
 
         public bool Active => Scenes.Count > 0;
     }
 
+    [Serializable]
+    public sealed class PersonFavor
+    {
+        public string Person;
+        public int Value;
+    }
+
     /// <summary>
     /// Everything about the progress that a save file will need, and nothing about animation. Each fact is kept
-    /// once: owning the same place, a first visit being over and the special talk being over are all derived.
+    /// once: standing on the same place, a first visit being over, the special talk being over, the next testimony
+    /// of a person and the newest memo are all derived.
     /// Lists instead of sets, because JsonUtility cannot store sets and the order matters.
     /// </summary>
     [Serializable]
     public sealed class InvestigationState
     {
-        public const int CurrentVersion = 1;
+        /// <summary>Goes up whenever a field changes its meaning or fields are added.</summary>
+        public const int CurrentVersion = 2;
 
         public int Version = CurrentVersion;
         public string Chapter;
@@ -35,6 +46,14 @@ namespace Soulstake.Investigation
         public List<string> Visited = new List<string>();
         /// <summary>In the order they were received.</summary>
         public List<string> Memos = new List<string>();
+        /// <summary>People without an entry have none.</summary>
+        public List<PersonFavor> Favor = new List<PersonFavor>();
+        /// <summary>Spots looked at so far. They can be looked at again.</summary>
+        public List<string> Examined = new List<string>();
+        /// <summary>person:approach. Whether it worked follows from the data.</summary>
+        public List<string> Tried = new List<string>();
+        /// <summary>Claims that have been contradicted. Nothing in this step adds any.</summary>
+        public List<string> Solved = new List<string>();
         /// <summary>In half segments.</summary>
         public int Incense;
         /// <summary>Scenes played to their end.</summary>

@@ -20,6 +20,12 @@ namespace Soulstake.Investigation
         Returning
     }
 
+    /// <summary>
+    /// What lies open. Independent of the phase: the search screen stays open while its scenes play, so there is
+    /// nothing to restore afterwards.
+    /// </summary>
+    public enum InvestigationScreen { Board, Search, Notebook }
+
     public enum InvestigationStart
     {
         /// <summary>Opening scenes, then the introduction of the board.</summary>
@@ -40,7 +46,12 @@ namespace Soulstake.Investigation
         [SerializeField] private InvestigationSettings _settings;
         [SerializeField] private VnPlayer _vn;
         [SerializeField] private BoardView _board;
+        [SerializeField] private ActionBar _actions;
+        [SerializeField] private SearchView _search;
+        [SerializeField] private NotebookView _notebook;
         [SerializeField] private InputAction _lookAction;
+        [Tooltip("Closes the notebook, and nothing else.")]
+        [SerializeField] private InputAction _closeAction;
 
         private VnSceneCaller _caller;
         private VnResourceCatalog _catalog;
@@ -55,15 +66,23 @@ namespace Soulstake.Investigation
 
         public InvestigationSettings Settings => _settings;
         public BoardView Board => _board;
+        public ActionBar Actions => _actions;
+        public SearchView Search => _search;
+        public NotebookView Notebook => _notebook;
         public VnPlayer Vn => _vn;
         /// <summary>Null before the first game.</summary>
         public InvestigationSession Session { get; private set; }
         public InvestigationPhase Phase { get; private set; }
+        public InvestigationScreen Screen { get; private set; }
         /// <summary>0 head down, 1 head up.</summary>
         public float Look => _look;
         public bool LookingUp => _lookUp;
         public bool LookMoving => _look != (_lookUp ? 1 : 0);
+        /// <summary>The player decides, on whatever screen is open.</summary>
         public bool TakesInput => Phase == InvestigationPhase.Free && !_waitForRelease;
+        private bool BoardTakesInput => TakesInput && Screen == InvestigationScreen.Board;
+        /// <summary>The buttons below the board work only with the head down.</summary>
+        private bool ActionsTakeInput => BoardTakesInput && !LookMoving && !_lookUp;
         /// <summary>Last problem or hint for the player. Null when there is none.</summary>
         public string Message { get; private set; }
 
@@ -73,28 +92,48 @@ namespace Soulstake.Investigation
         {
             Caller.Attach();
             _vn.Runner.StepCue = CueFor;
-            _board.InputOpen = () => TakesInput;
+            // Before Start, because a game may be opened from the Start of another component.
+            _board.UseFont = _vn.UseFont;
+            _board.InputOpen = () => BoardTakesInput;
+            _actions.InputOpen = () => ActionsTakeInput;
+            _search.InputOpen = () => TakesInput && Screen == InvestigationScreen.Search;
+            _notebook.InputOpen = () => TakesInput && Screen == InvestigationScreen.Notebook;
             _board.PlaceClicked += OnPlace;
             _board.MemosClicked += OnMemos;
             _board.BoardClicked += OnBoard;
             _board.BeyondClicked += OnBeyond;
             _board.DemonClicked += OnDemon;
+            _actions.SearchClicked += OnSearch;
+            _actions.AskClicked += OnAsk;
+            _actions.ApproachClicked += OnApproach;
+            _actions.NotebookClicked += OnNotebook;
+            _search.SpotClicked += OnSpot;
+            _search.LeaveClicked += OnLeave;
+            _notebook.CloseClicked += OnClose;
             _lookAction.performed += OnLook;
             _lookAction.Enable();
+            _closeAction.performed += OnCloseKey;
+            _closeAction.Enable();
             if (Session == null) _vn.Shown = false;
         }
 
-        private void Start()
-        {
-            _board.UseFont = _vn.UseFont;
-            _board.ApplyFont();
-        }
+        private void Start() => _board.ApplyFont();
 
         /// <summary>Settles everything. A scene that was playing does not count as played, and the game stays usable.</summary>
         private void OnDisable()
         {
             _lookAction.performed -= OnLook;
             _lookAction.Disable();
+            _closeAction.performed -= OnCloseKey;
+            _closeAction.Disable();
+            _actions.SearchClicked -= OnSearch;
+            _actions.AskClicked -= OnAsk;
+            _actions.ApproachClicked -= OnApproach;
+            _actions.NotebookClicked -= OnNotebook;
+            _search.SpotClicked -= OnSpot;
+            _search.LeaveClicked -= OnLeave;
+            _notebook.CloseClicked -= OnClose;
+            _actions.InputOpen = _search.InputOpen = _notebook.InputOpen = null;
             _board.PlaceClicked -= OnPlace;
             _board.MemosClicked -= OnMemos;
             _board.BoardClicked -= OnBoard;
@@ -159,6 +198,7 @@ namespace Soulstake.Investigation
             _catalog = catalog;
             Message = null;
             _board.Open(session);
+            _actions.Open(session);
             ResetScreen();
         }
 
@@ -167,6 +207,7 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Free;
             _pendingShadow = null;
             _opening = false;
+            ShowBoard();
             _lookUp = false;
             _look = 0;
             _dimmed = false;
@@ -184,8 +225,17 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Closed;
             Message = message;
             _opening = false;
+            ShowBoard();
             // Before the first game nothing else draws it.
             _board.ShowMessage(message);
+        }
+
+        /// <summary>Closes the search screen and the notebook.</summary>
+        private void ShowBoard()
+        {
+            Screen = InvestigationScreen.Board;
+            _search.SetVisible(false);
+            _notebook.Close();
         }
 
         private void PlayOpening()
@@ -215,7 +265,7 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Scene;
             _dimmed = dimmed;
             _board.HideBubble();
-            Session.BeginScenes(scenes, _lookUp);
+            Session.BeginScenes(scenes, _lookUp, Screen == InvestigationScreen.Search);
             if (Caller.TryPlay(Session.Data.Scenario, _catalog, scenes, backdrop, result =>
                 {
                     if (result.Status != VnStatus.Completed) Message = "장면이 끝까지 재생되지 않았습니다. " + result.Error;
@@ -258,8 +308,21 @@ namespace Soulstake.Investigation
 
         private void OnLook(InputAction.CallbackContext context)
         {
-            if (TakesInput) TurnLook();
+            if (BoardTakesInput) TurnLook();
         }
+
+        private void OnCloseKey(InputAction.CallbackContext context)
+        {
+            if (TakesInput && Screen == InvestigationScreen.Notebook) ShowBoard();
+        }
+
+        private void OnSearch() => TryOpenSearch();
+        private void OnAsk() => TryAsk();
+        private void OnApproach(Approach approach) => TryTalk(approach);
+        private void OnNotebook() => TryOpenNotebook();
+        private void OnSpot(string id) => TryExamine(id);
+        private void OnLeave() => ShowBoard();
+        private void OnClose() => ShowBoard();
 
         /// <summary>Also during the turn itself, which then goes back from where it is.</summary>
         private void TurnLook()
@@ -279,7 +342,7 @@ namespace Soulstake.Investigation
         private void OnMemos(string id)
         {
             if (LookMoving || _lookUp) TurnLook();
-            else Message = $"이 장소의 메모 {_board.Places[id].MemoCount}장. 수첩은 개발 예정입니다.";
+            else TryOpenNotebook(id);
         }
 
         private void OnBoard()
@@ -306,7 +369,7 @@ namespace Soulstake.Investigation
         /// <summary>Walks to a neighbouring place. Does nothing for other places or while input is closed.</summary>
         public bool TryMove(string to)
         {
-            if (!TakesInput || LookMoving || _lookUp || !Session.TryMove(to, out var move)) return false;
+            if (!ActionsTakeInput || !Session.TryMove(to, out var move)) return false;
             Message = null;
             // The last move may still be on its way. Its results are already settled, so show them first.
             _board.SettleHand();
@@ -317,6 +380,68 @@ namespace Soulstake.Investigation
                 Phase = InvestigationPhase.Walking;
                 _pendingShadow = move;
             }
+            return true;
+        }
+
+        /// <summary>Opens the notebook at the memos of one place, or at all of them.</summary>
+        public bool TryOpenNotebook(string place = null)
+        {
+            if (!ActionsTakeInput) return false;
+            LeaveBoard(InvestigationScreen.Notebook);
+            _notebook.Open(Session, place);
+            return true;
+        }
+
+        public bool TryOpenSearch()
+        {
+            if (!ActionsTakeInput || !Session.Data.Spots.Exists(s => s.PlaceId == Session.State.Detective)) return false;
+            LeaveBoard(InvestigationScreen.Search);
+            _search.Open(Session, _catalog);
+            return true;
+        }
+
+        /// <summary>The pieces go where they belong first, because the board stands still from here on.</summary>
+        private void LeaveBoard(InvestigationScreen screen)
+        {
+            Screen = screen;
+            Message = null;
+            _board.Settle();
+            _board.HideBubble();
+        }
+
+        public bool TryExamine(string spot)
+        {
+            if (!TakesInput || Screen != InvestigationScreen.Search) return false;
+            return PlayAction(Session.TryExamine(spot, out var scenes), scenes);
+        }
+
+        /// <summary>Tries an approach on the selected person.</summary>
+        public bool TryTalk(Approach approach)
+        {
+            if (!ActionsTakeInput || _actions.Person == null) return false;
+            return PlayAction(Session.TryTalk(_actions.Person.Id, approach, out var scenes), scenes);
+        }
+
+        /// <summary>Asks the selected person for the next testimony.</summary>
+        public bool TryAsk()
+        {
+            if (!ActionsTakeInput || _actions.Person == null) return false;
+            return PlayAction(Session.TryAsk(_actions.Person.Id, out var scenes), scenes);
+        }
+
+        /// <summary>What the action changed is settled already. The scenes only tell it.</summary>
+        private bool PlayAction(bool done, IReadOnlyList<string> scenes)
+        {
+            if (!done)
+            {
+                if (Session.Problem == null) return false;
+                Message = "장면을 재생할 수 없습니다. " + Session.Problem;
+                Debug.LogError(Message, this);
+                return false;
+            }
+            Message = null;
+            _board.Settle();
+            PlayScenes(scenes, false, true, _ => Return());
             return true;
         }
 
@@ -358,7 +483,11 @@ namespace Soulstake.Investigation
         {
             _board.ShowMessage(Message);
             _board.Render(dt, _look, _dim, Phase == InvestigationPhase.Free || Phase == InvestigationPhase.Walking,
-                Phase == InvestigationPhase.Free && !_lookUp && !LookMoving);
+                Phase == InvestigationPhase.Free && Screen == InvestigationScreen.Board && !_lookUp && !LookMoving,
+                Screen == InvestigationScreen.Board);
+            _actions.Refresh();
+            // Out of the way while the demon is in view.
+            _search.SetVisible(Screen == InvestigationScreen.Search && !_lookUp && _look <= 0);
         }
 
         private static bool AnyAdvanceInputHeld()
