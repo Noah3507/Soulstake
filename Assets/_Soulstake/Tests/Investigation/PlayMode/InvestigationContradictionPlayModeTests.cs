@@ -375,22 +375,88 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual(7, State.Incense);
         }
 
+        /// <summary>note6 and note7 wait in room5. The first one breaks off in its second scene.</summary>
+        private IEnumerator WalkIntoTheSecondSceneOfAnAnswer()
+        {
+            yield return OpenChoice("room2", s => s.Solved.AddRange(new[] { "note6", "note7" }));
+            Assert.IsTrue(_player.GiveUpContradiction());
+            Assert.IsTrue(_player.TryCloseNotebook());
+            Skip(1);
+            Assert.IsTrue(_player.TryMove("room5"));
+            Skip(1);
+            Assert.AreEqual("s_key_lie s_apology", Playing);
+            while (Runner.Group.Scene.Id == "s_key_lie")
+            {
+                Runner.Advance();
+                Skip(0.05f);
+            }
+        }
+
+        private IEnumerator AnswersGoOnAtTheNextArrival()
+        {
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            Assert.IsTrue(_player.TakesInput);
+            CollectionAssert.AreEqual(new[] { "note6", "note7" }, _player.Session.WaitingAnswers);
+            MoveAndFinish("room2");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TryMove("room5"));
+            Skip(1);
+            Assert.AreEqual("s_apology", Playing);
+            while (Playing == "s_apology")
+            {
+                Runner.Advance();
+                Skip(0.05f);
+            }
+            Assert.AreEqual("s_roof_lie", Playing);
+            yield return Finish();
+            Assert.IsEmpty(_player.Session.WaitingAnswers);
+        }
+
+        [UnityTest]
+        public IEnumerator InterruptedOnArrival_WaitsForTheNextArrival([Values] DisableOrder order)
+        {
+            yield return WalkIntoTheSecondSceneOfAnAnswer();
+            yield return DisableAndEnable(order);
+            yield return AnswersGoOnAtTheNextArrival();
+        }
+
+        [UnityTest]
+        public IEnumerator CancelledOnArrival_DoesNotStartAgainAtOnce([Values(false, true)] bool byDisabling)
+        {
+            yield return WalkIntoTheSecondSceneOfAnAnswer();
+            if (byDisabling) _player.Vn.enabled = false;
+            else _player.Vn.Cancel();
+            Assert.AreEqual(InvestigationPhase.Returning, _player.Phase);
+            Assert.IsFalse(State.Request.Active);
+            _player.Vn.enabled = true;
+            Skip(1);
+            yield return null;
+            yield return null;
+            yield return AnswersGoOnAtTheNextArrival();
+        }
+
         [UnityTest]
         public IEnumerator AnswerThatCannotPlay_KeepsTheVerdictAndTheOthers()
         {
             yield return OpenChoice("room2", s =>
             {
                 s.Solved.AddRange(new[] { "note6", "note7" });
-                s.PlayedScenes.Add("s_apology");
             });
             Assert.IsTrue(_player.GiveUpContradiction());
             Assert.IsTrue(_player.TryCloseNotebook());
             Skip(1);
-            _panel.Data.Calls.First(c => c.Scene == "s_key_lie").Scene = "s_none";
+            _panel.Data.Calls.First(c => c.Key == "note6" && c.Scene == "s_apology").Scene = "s_none";
             LogAssert.Expect(LogType.Error, new Regex("장면을 재생할 수 없습니다"));
             Assert.IsTrue(_player.TryMove("room5"));
             Skip(1);
-            Assert.AreEqual("s_roof_lie", Playing);
+            Assert.AreEqual("s_key_lie", Playing, "Only the scene that is missing is left out.");
+            while (Playing == "s_key_lie")
+            {
+                Runner.Advance();
+                Skip(0.05f);
+            }
+            Assert.AreEqual("s_apology s_roof_lie", Playing);
             yield return Finish();
             CollectionAssert.AreEqual(new[] { "note6", "note7" }, State.Solved);
         }

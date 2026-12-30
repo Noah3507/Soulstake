@@ -627,7 +627,7 @@ namespace Soulstake.Investigation.Tests
         // ---- Private data. Skipped where it does not exist. ----
 
         [UnityTest]
-        public IEnumerator LocalChapter_PlaysTheExpectedActionsOnScreen([Values("", "_remote", "_defeat")] string route)
+        public IEnumerator LocalChapter_PlaysTheExpectedActionsOnScreen([Values("", "_remote", "_reversed", "_defeat")] string route)
         {
             var file = $"_private/investigation/chapter01/expected_actions{route}.csv";
             var content = InvestigationContent.LocalContentProvider?.Invoke();
@@ -662,11 +662,16 @@ namespace Soulstake.Investigation.Tests
                 {
                     // What plays may take several requests: a visit, a talk and the answers to claims.
                     var scenes = new List<string>();
+                    SceneRequest seen = null;
                     for (var i = 0; _player.Phase != InvestigationPhase.Free && _player.Phase != InvestigationPhase.Defeated; i++)
                     {
                         Assert.Less(i, 100000, line);
-                        foreach (var scene in State.Request.Scenes)
-                            if (scenes.LastOrDefault() != scene && !scenes.Contains(scene)) scenes.Add(scene);
+                        if (State.Request.Active && State.Request != seen)
+                        {
+                            // Whole requests, so that a scene that plays twice is seen twice.
+                            seen = State.Request;
+                            scenes.AddRange(seen.Scenes);
+                        }
                         if (_player.Phase == InvestigationPhase.Scene) Runner.Advance();
                         Skip(0.05f);
                     }
@@ -678,7 +683,12 @@ namespace Soulstake.Investigation.Tests
                 }
                 Assert.IsNull(_player.Message, line);
                 Assert.AreEqual(row[4] != "0", _player.TakesInput, line);
-                if (Search.Visible) yield return Click(Search.LeaveButton);
+                if (row[0] == "examine")
+                {
+                    Assert.AreNotEqual(_player.Defeat.Visible, Search.Visible, line);
+                    if (Search.Visible) yield return Click(Search.LeaveButton);
+                }
+                Assert.IsFalse(Search.Visible, line);
                 Assert.AreEqual((row[2], row[4], row[5]), (State.Memos.Count.ToString(), State.Incense.ToString(), State.Solved.Count.ToString()), line);
                 Assert.AreEqual(State.Incense, Board.ShownIncense, line);
                 if (_player.LookingUp && _player.TakesInput)

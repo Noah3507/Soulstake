@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Soulstake.VisualNovel;
 
 namespace Soulstake.Investigation
 {
@@ -210,7 +211,13 @@ namespace Soulstake.Investigation
         {
             foreach (var scene in completed)
                 if (!State.PlayedScenes.Contains(scene)) State.PlayedScenes.Add(scene);
-            if (broken) _broken.UnionWith(State.Request.Scenes.Except(completed).Take(1));
+            if (broken)
+            {
+                // A list is refused as a whole, so look for those to blame. Otherwise it broke off in the first one left.
+                var left = State.Request.Scenes.Except(completed).ToList();
+                var unplayable = left.FindAll(s => VnRunner.SequenceError(Data.Scenario, new[] { s }) != null);
+                _broken.UnionWith(unplayable.Count > 0 ? unplayable : left.Take(1));
+            }
             State.Request = new SceneRequest();
         }
 

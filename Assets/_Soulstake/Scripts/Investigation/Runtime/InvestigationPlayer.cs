@@ -282,13 +282,13 @@ namespace Soulstake.Investigation
 
         private void PlayOpening()
         {
-            PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Intro), true, false, completed =>
+            PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Intro), true, false, opened =>
             {
                 // PlayScenes has just written down why. Without it a restart that fails again explains nothing.
-                if (!completed) Stop(OpeningStopped + "\n" + Message);
-                else PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Board), false, false, all =>
+                if (opened != VnStatus.Completed) Stop(OpeningStopped + "\n" + Message);
+                else PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Board), false, false, shown =>
                 {
-                    if (!all)
+                    if (shown != VnStatus.Completed)
                     {
                         Stop(OpeningStopped + "\n" + Message);
                         return;
@@ -303,12 +303,12 @@ namespace Soulstake.Investigation
 
         // ---- Scenes ----
 
-        /// <summary>One request, whatever its outcome, always ends in <paramref name="next"/>, which learns whether every scene played.</summary>
-        private void PlayScenes(IReadOnlyList<string> scenes, bool backdrop, bool dimmed, Action<bool> next)
+        /// <summary>One request, whatever its outcome, always ends in <paramref name="next"/>, which learns how it ended.</summary>
+        private void PlayScenes(IReadOnlyList<string> scenes, bool backdrop, bool dimmed, Action<VnStatus> next)
         {
             if (scenes.Count == 0)
             {
-                next(true);
+                next(VnStatus.Completed);
                 return;
             }
             Phase = InvestigationPhase.Scene;
@@ -319,12 +319,12 @@ namespace Soulstake.Investigation
                 {
                     if (result.Status != VnStatus.Completed) Message = "장면이 끝까지 재생되지 않았습니다. " + result.Error;
                     EndRequest(result.CompletedScenes, result.Status == VnStatus.Faulted);
-                    next(result.Status == VnStatus.Completed);
+                    next(result.Status);
                 }, out var error)) return;
             Message = "장면을 재생할 수 없습니다. " + error;
             Debug.LogError(Message, this);
             EndRequest(Array.Empty<string>(), true);
-            next(false);
+            next(VnStatus.Faulted);
         }
 
         private void EndRequest(IReadOnlyList<string> completed, bool broken)
@@ -341,12 +341,12 @@ namespace Soulstake.Investigation
         {
             _scenery = move.VisitScenes.Count > 0;
             if (_scenery) _search.OpenScenery(Session, _catalog);
-            PlayScenes(move.VisitScenes, false, true, completed =>
+            PlayScenes(move.VisitScenes, false, true, visit =>
             {
                 _scenery = false;
-                if (completed) PlayScenes(move.TalkScenes, false, true, all =>
+                if (visit == VnStatus.Completed) PlayScenes(move.TalkScenes, false, true, talk =>
                 {
-                    if (all) PlayAnswers();
+                    if (talk == VnStatus.Completed) PlayAnswers();
                     else Return();
                 });
                 else Return();
@@ -355,13 +355,18 @@ namespace Soulstake.Investigation
 
         /// <summary>
         /// One claim after the other, each looked up only when its turn comes. A broken one is left out from then on,
-        /// so it cannot keep the others waiting.
+        /// so it cannot keep the others waiting. A cancelled one would be the next again, so everything waits for the
+        /// next arrival.
         /// </summary>
         private void PlayAnswers()
         {
             var scenes = Session.NextAnswer();
             if (scenes == null) Return();
-            else PlayScenes(scenes, false, true, _ => PlayAnswers());
+            else PlayScenes(scenes, false, true, answer =>
+            {
+                if (answer == VnStatus.Cancelled) Return();
+                else PlayAnswers();
+            });
         }
 
         private void Return()
