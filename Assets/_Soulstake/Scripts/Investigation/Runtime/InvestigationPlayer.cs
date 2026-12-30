@@ -17,14 +17,18 @@ namespace Soulstake.Investigation
         /// <summary>The visual novel is in charge, including the camera moves it asks for.</summary>
         Scene,
         /// <summary>Back to the view from before the scene.</summary>
-        Returning
+        Returning,
+        /// <summary>The cut-in of a solved contradiction.</summary>
+        Verdict,
+        /// <summary>The incense has burned down. Only a new game is left.</summary>
+        Defeated
     }
 
     /// <summary>
     /// What lies open. Independent of the phase: the search screen stays open while its scenes play, so there is
     /// nothing to restore afterwards.
     /// </summary>
-    public enum InvestigationScreen { Board, Search, Notebook }
+    public enum InvestigationScreen { Board, Search, Notebook, Contradiction }
 
     public enum InvestigationStart
     {
@@ -49,6 +53,8 @@ namespace Soulstake.Investigation
         [SerializeField] private ActionBar _actions;
         [SerializeField] private SearchView _search;
         [SerializeField] private NotebookView _notebook;
+        [SerializeField] private VerdictView _verdict;
+        [SerializeField] private DefeatView _defeat;
         [SerializeField] private InputAction _lookAction;
         [Tooltip("Closes the notebook, and nothing else.")]
         [SerializeField] private InputAction _closeAction;
@@ -63,8 +69,10 @@ namespace Soulstake.Investigation
         private bool _waitForRelease;
         /// <summary>The game has started, but the board has not been handed over yet.</summary>
         private bool _opening;
-        /// <summary>The first line of the demon comes as soon as the board is handed over.</summary>
-        private bool _greets;
+        /// <summary>What the demon says by himself as soon as the player can see it: his first line, or one about a mistake.</summary>
+        private Func<string> _says;
+        /// <summary>What follows the cut-in.</summary>
+        private IReadOnlyList<string> _verdictScenes;
         /// <summary>The picture of the place stands behind the scenes of a first visit.</summary>
         private bool _scenery;
 
@@ -73,6 +81,8 @@ namespace Soulstake.Investigation
         public ActionBar Actions => _actions;
         public SearchView Search => _search;
         public NotebookView Notebook => _notebook;
+        public VerdictView Verdict => _verdict;
+        public DefeatView Defeat => _defeat;
         public VnPlayer Vn => _vn;
         /// <summary>Null before the first game.</summary>
         public InvestigationSession Session { get; private set; }
@@ -101,7 +111,9 @@ namespace Soulstake.Investigation
             _board.InputOpen = () => BoardTakesInput;
             _actions.InputOpen = () => ActionsTakeInput;
             _search.InputOpen = () => TakesInput && Screen == InvestigationScreen.Search;
-            _notebook.InputOpen = () => TakesInput && Screen == InvestigationScreen.Notebook;
+            _notebook.InputOpen = () => TakesInput && (Screen == InvestigationScreen.Notebook || Screen == InvestigationScreen.Contradiction);
+            _verdict.InputOpen = () => Phase == InvestigationPhase.Verdict && !_waitForRelease;
+            _defeat.InputOpen = () => Phase == InvestigationPhase.Defeated && !_waitForRelease;
             _board.PlaceClicked += OnPlace;
             _board.MemosClicked += OnMemos;
             _board.BoardClicked += OnBoard;
@@ -114,6 +126,11 @@ namespace Soulstake.Investigation
             _search.SpotClicked += OnSpot;
             _search.LeaveClicked += OnLeave;
             _notebook.CloseClicked += OnClose;
+            _notebook.ContradictClicked += OnContradict;
+            _notebook.SubmitClicked += OnSubmit;
+            _notebook.GiveUpClicked += OnGiveUp;
+            _verdict.Clicked += EndVerdict;
+            _defeat.RestartClicked += OnRestart;
             _lookAction.performed += OnLook;
             _lookAction.Enable();
             _closeAction.performed += OnCloseKey;
@@ -137,6 +154,12 @@ namespace Soulstake.Investigation
             _search.SpotClicked -= OnSpot;
             _search.LeaveClicked -= OnLeave;
             _notebook.CloseClicked -= OnClose;
+            _notebook.ContradictClicked -= OnContradict;
+            _notebook.SubmitClicked -= OnSubmit;
+            _notebook.GiveUpClicked -= OnGiveUp;
+            _verdict.Clicked -= EndVerdict;
+            _defeat.RestartClicked -= OnRestart;
+            _verdict.InputOpen = _defeat.InputOpen = null;
             _actions.InputOpen = _search.InputOpen = _notebook.InputOpen = null;
             _board.PlaceClicked -= OnPlace;
             _board.MemosClicked -= OnMemos;
@@ -188,11 +211,8 @@ namespace Soulstake.Investigation
         }
 
         /// <summary>Starts at the board with a hand-made state. For review tools only.</summary>
-        public void StartReview(InvestigationData data, VnResourceCatalog catalog, InvestigationState state)
-        {
+        public void StartReview(InvestigationData data, VnResourceCatalog catalog, InvestigationState state) =>
             Open(new InvestigationSession(data, _settings.Rules, state), catalog);
-            Phase = InvestigationPhase.Free;
-        }
 
         private void Open(InvestigationSession session, VnResourceCatalog catalog)
         {
@@ -211,7 +231,7 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Free;
             _pendingShadow = null;
             _opening = false;
-            _greets = false;
+            _says = null;
             ShowBoard();
             _lookUp = false;
             _look = 0;
@@ -220,7 +240,20 @@ namespace Soulstake.Investigation
             _waitForRelease = true;
             _board.Settle();
             _board.HideBubble();
+            // However it was interrupted, a lost game stays lost.
+            if (Session.Defeated) ShowDefeat();
             Render(0);
+        }
+
+        private void ShowDefeat()
+        {
+            Phase = InvestigationPhase.Defeated;
+            ShowBoard();
+            _dimmed = false;
+            _waitForRelease = true;
+            _board.Settle();
+            _board.HideBubble();
+            _defeat.Open();
         }
 
         /// <summary>Ends the game and leaves only a message, for example when the data is broken.</summary>
@@ -230,19 +263,21 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Closed;
             Message = message;
             _opening = false;
-            _greets = false;
+            _says = null;
             ShowBoard();
             // Before the first game nothing else draws it.
             _board.ShowMessage(message);
         }
 
-        /// <summary>Closes the search screen and the notebook.</summary>
+        /// <summary>Closes everything that lies over the board.</summary>
         private void ShowBoard()
         {
             Screen = InvestigationScreen.Board;
             _scenery = false;
             _search.SetVisible(false);
             _notebook.Close();
+            _verdict.Close();
+            _defeat.Close();
         }
 
         private void PlayOpening()
@@ -259,7 +294,8 @@ namespace Soulstake.Investigation
                         return;
                     }
                     // He speaks first, so the board waits below until the player lowers the head.
-                    _greets = _lookUp = Session.FirstLineWaits;
+                    _lookUp = Session.FirstLineWaits;
+                    if (_lookUp) _says = Session.SayFirstLine;
                     Return();
                 });
             });
@@ -297,7 +333,10 @@ namespace Soulstake.Investigation
             Session.EndScenes(completed, broken);
         }
 
-        /// <summary>The scenes of a move: the first visit in front of its place, then the special talk over the board.</summary>
+        /// <summary>
+        /// The scenes of a move: the first visit in front of its place, then the special talk over the board, then the
+        /// answers to claims that were solved elsewhere.
+        /// </summary>
         private void PlayArrival(MoveResult move)
         {
             _scenery = move.VisitScenes.Count > 0;
@@ -305,9 +344,24 @@ namespace Soulstake.Investigation
             PlayScenes(move.VisitScenes, false, true, completed =>
             {
                 _scenery = false;
-                if (completed) PlayScenes(move.TalkScenes, false, true, _ => Return());
+                if (completed) PlayScenes(move.TalkScenes, false, true, all =>
+                {
+                    if (all) PlayAnswers();
+                    else Return();
+                });
                 else Return();
             });
+        }
+
+        /// <summary>
+        /// One claim after the other, each looked up only when its turn comes. A broken one is left out from then on,
+        /// so it cannot keep the others waiting.
+        /// </summary>
+        private void PlayAnswers()
+        {
+            var scenes = Session.NextAnswer();
+            if (scenes == null) Return();
+            else PlayScenes(scenes, false, true, _ => PlayAnswers());
         }
 
         private void Return()
@@ -335,11 +389,12 @@ namespace Soulstake.Investigation
         private void OnLook(InputAction.CallbackContext context)
         {
             if (BoardTakesInput) TurnLook();
+            else if (Phase == InvestigationPhase.Verdict && !_waitForRelease) EndVerdict();
         }
 
         private void OnCloseKey(InputAction.CallbackContext context)
         {
-            if (TakesInput && Screen == InvestigationScreen.Notebook) ShowBoard();
+            TryCloseNotebook();
         }
 
         private void OnSearch() => TryOpenSearch();
@@ -348,7 +403,11 @@ namespace Soulstake.Investigation
         private void OnNotebook() => TryOpenNotebook();
         private void OnSpot(string id) => TryExamine(id);
         private void OnLeave() => ShowBoard();
-        private void OnClose() => ShowBoard();
+        private void OnClose() => TryCloseNotebook();
+        private void OnContradict() => TryOpenContradiction();
+        private void OnSubmit() => TryContradict();
+        private void OnGiveUp() => GiveUpContradiction();
+        private void OnRestart() => StartGame(Session.Data, _catalog, InvestigationStart.Intro);
 
         /// <summary>Also during the turn itself, which then goes back from where it is.</summary>
         private void TurnLook()
@@ -400,7 +459,7 @@ namespace Soulstake.Investigation
             // The last move may still be on its way. Its results are already settled, so show them first.
             _board.SettleHand();
             _board.WalkDetective(move);
-            if (move.Scenes.Count == 0) _board.CarryShadow(move);
+            if (move.Scenes.Count == 0 && Session.NextAnswer() == null) _board.CarryShadow(move);
             else
             {
                 Phase = InvestigationPhase.Walking;
@@ -416,6 +475,71 @@ namespace Soulstake.Investigation
             LeaveBoard(InvestigationScreen.Notebook);
             _notebook.Open(Session, place);
             return true;
+        }
+
+        public bool TryCloseNotebook()
+        {
+            if (!TakesInput || Screen != InvestigationScreen.Notebook) return false;
+            ShowBoard();
+            return true;
+        }
+
+        /// <summary>From the memos of the notebook. The player looks the demon in the face while choosing.</summary>
+        public bool TryOpenContradiction()
+        {
+            if (!TakesInput || Screen != InvestigationScreen.Notebook || _notebook.Tab != NotebookTab.Memos) return false;
+            Screen = InvestigationScreen.Contradiction;
+            _lookUp = true;
+            _notebook.OpenChoice(Session);
+            return true;
+        }
+
+        /// <summary>Back to the notebook. Costs nothing.</summary>
+        public bool GiveUpContradiction()
+        {
+            if (!TakesInput || Screen != InvestigationScreen.Contradiction) return false;
+            Screen = InvestigationScreen.Notebook;
+            _lookUp = false;
+            _notebook.Open(Session, null);
+            return true;
+        }
+
+        /// <summary>
+        /// Submits the chosen pair. The verdict is final before anything of it is shown, so nothing that happens to
+        /// the cut-in or the scenes can change it.
+        /// </summary>
+        public bool TryContradict()
+        {
+            if (!TakesInput || Screen != InvestigationScreen.Contradiction || !Session.TryContradict(_notebook.Claim, _notebook.Proof, out var result)) return false;
+            Message = null;
+            ShowBoard();
+            _waitForRelease = true;
+            if (result.Correct)
+            {
+                _lookUp = false;
+                Phase = InvestigationPhase.Verdict;
+                _verdictScenes = result.Scenes;
+                var rules = _settings.Rules;
+                _verdict.Play(result.First ? rules.FirstVerdictSeconds : rules.VerdictSeconds, rules.VerdictHoldSeconds);
+            }
+            else if (result.Defeated) PlayScenes(result.Scenes, false, true, _ => ShowDefeat());
+            else
+            {
+                _says = Session.SayMissLine;
+                Return();
+            }
+            // What was open must not stay for another frame.
+            Render(0);
+            return true;
+        }
+
+        /// <summary>At the end of the cut-in, or earlier when the player clicks it away.</summary>
+        private void EndVerdict()
+        {
+            _verdict.Close();
+            // The input that ended the cut-in must not turn the first line as well.
+            _vn.BlockAdvanceThisFrame();
+            PlayScenes(_verdictScenes, false, true, _ => Return());
         }
 
         public bool TryOpenSearch()
@@ -486,16 +610,19 @@ namespace Soulstake.Investigation
             Render(dt);
 
             var before = Phase;
+            if (Phase == InvestigationPhase.Verdict) _verdict.Step(dt);
             if (Phase == InvestigationPhase.Walking && !_board.DetectiveWalking) PlayArrival(_pendingShadow.Value);
             else if (Phase == InvestigationPhase.Scene && Session.State.Request.Active) TrackScene();
+            else if (Phase == InvestigationPhase.Verdict && _verdict.Done) EndVerdict();
             else if (Phase == InvestigationPhase.Returning && !LookMoving && _dim <= 0)
             {
                 Phase = InvestigationPhase.Free;
                 // Only now, so the player sees it.
                 if (_pendingShadow.HasValue) _board.CarryShadow(_pendingShadow.Value);
                 _pendingShadow = null;
-                if (_greets) _board.ShowBubble(Session.SayFirstLine());
-                _greets = false;
+                var line = _says?.Invoke();
+                if (line != null) _board.ShowBubble(line);
+                _says = null;
             }
             // Panels of the old phase must not stay for another frame.
             if (Phase != before) Render(0);
@@ -512,7 +639,7 @@ namespace Soulstake.Investigation
             _board.ShowMessage(Message);
             _board.Render(dt, _look, _dim, Phase == InvestigationPhase.Free || Phase == InvestigationPhase.Walking,
                 Phase == InvestigationPhase.Free && Screen == InvestigationScreen.Board && !_lookUp && !LookMoving,
-                Screen == InvestigationScreen.Board);
+                Screen == InvestigationScreen.Board, Phase == InvestigationPhase.Free && Screen == InvestigationScreen.Board);
             _actions.Refresh();
             // Out of the way while the demon is in view.
             _search.SetVisible((Screen == InvestigationScreen.Search || _scenery) && !_lookUp && _look <= 0);

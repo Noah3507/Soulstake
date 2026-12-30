@@ -20,11 +20,19 @@ namespace Soulstake.Investigation
         public const string OverviewEmpty = "자료 준비 중";
         public const string Leave = "판으로 돌아가기";
 
+        public const string Contradict = "모순 짚기", Submit = "짚는다", GiveUp = "그만두기", Verdict = "간파";
+        /// <summary>Provisional.</summary>
+        public const string PickClaim = "의심스러운 주장이나 동기를 고른다", PickProof = "그 말과 어긋나는 메모를 고른다", ReadyToSubmit = "두 장을 맞대어 본다";
+        /// <summary>Provisional.</summary>
+        public const string Defeat = "향이 모두 탔습니다", Restart = "처음부터 다시 시작";
+
         private static readonly Dictionary<MemoKind, string> Kinds = new Dictionary<MemoKind, string>
         {
             [MemoKind.Claim] = "주장", [MemoKind.Testimony] = "증언", [MemoKind.Trace] = "흔적", [MemoKind.Motive] = "동기"
         };
 
+        /// <param name="half">In half segments.</param>
+        public static string Incense(int half) => half == 1 ? "반 마디" : $"{half / 2}마디{(half % 2 > 0 ? " 반" : "")}";
         public static string NeedsFavor(int favor) => $"더 말하려 하지 않는다\n(호감도 {favor} 필요)";
         public static string TalkLabel(bool full) => full ? "대화 · " + FullFavor : "대화";
         public static string MemoCount(int count) => $"메모 {count}장";
