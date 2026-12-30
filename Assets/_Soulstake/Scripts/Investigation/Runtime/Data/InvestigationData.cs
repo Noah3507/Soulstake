@@ -75,6 +75,15 @@ namespace Soulstake.Investigation
         public string Screen;
     }
 
+    /// <summary>A claim and the memo that shows it to be false.</summary>
+    public sealed class InvestigationContradiction
+    {
+        public string Claim;
+        public string Proof;
+        /// <summary>Where the claim is answered. Not the place of its memo. Null: at once, wherever the detective is.</summary>
+        public string PlaceId;
+    }
+
     /// <summary>One short line of the demon. The polite form is for after the name has been revealed.</summary>
     public sealed class DemonLine
     {
@@ -114,6 +123,10 @@ namespace Soulstake.Investigation
         public const string Intro = "intro";
         public const string Board = "board";
         public const string DemonTalk = "road";
+        /// <summary>A claim was solved away from the place where it is answered.</summary>
+        public const string Later = "later";
+        /// <summary>The incense has burned down.</summary>
+        public const string Defeat = "bad";
         /// <summary>The key is the place ID.</summary>
         public const string FirstVisit = "첫방문";
         /// <summary>The key is the spot ID.</summary>
@@ -127,13 +140,16 @@ namespace Soulstake.Investigation
         /// <summary>The answer to any other approach. The key is the person ID.</summary>
         public const string Refusal = "실패";
 
+        /// <summary>The answer to a solved claim. The key is the claim.</summary>
+        public const string Contradiction = "모순";
+
         public static string Key(Approach approach) => approach.ToString().ToLowerInvariant();
         public static string TalkKey(string person, int favor) => $"{person} +{favor}";
 
         /// <summary>Whether this step runs the call. Later steps only have their references checked.</summary>
         public static bool IsActive(string action, string key) =>
-            action == Progress ? key == Intro || key == Board || key == DemonTalk
-                : action == FirstVisit || action == Examine || action == Testimony || action == Approach || action == Talk || action == Refusal;
+            action == Progress ? key == Intro || key == Board || key == DemonTalk || key == Later || key == Defeat
+                : action == FirstVisit || action == Examine || action == Testimony || action == Approach || action == Talk || action == Refusal || action == Contradiction;
     }
 
     /// <summary>Validated, read-only data of one chapter. Built by <see cref="InvestigationLoader"/>.</summary>
@@ -145,11 +161,14 @@ namespace Soulstake.Investigation
         /// <summary>In half segments.</summary>
         public int MaxIncense;
         public int MaxFavor;
+        /// <summary>What a right and a wrong contradiction change, in half segments.</summary>
+        public int ContradictionWin, ContradictionLose;
         public VnScenario Scenario;
         public readonly List<InvestigationPlace> Places = new List<InvestigationPlace>();
         public readonly List<InvestigationPerson> People = new List<InvestigationPerson>();
         public readonly List<InvestigationMemo> Memos = new List<InvestigationMemo>();
         public readonly List<InvestigationSpot> Spots = new List<InvestigationSpot>();
+        public readonly List<InvestigationContradiction> Contradictions = new List<InvestigationContradiction>();
         public readonly List<DemonLine> DemonLines = new List<DemonLine>();
         public readonly List<SceneCall> Calls = new List<SceneCall>();
         /// <summary>Text IDs of the lines that start only once the demon is in view.</summary>
@@ -167,5 +186,7 @@ namespace Soulstake.Investigation
         public InvestigationMemo FindMemo(string id) => Memos.Find(m => m.Id == id);
         public InvestigationPerson FindPerson(string id) => People.Find(p => p.Id == id);
         public InvestigationSpot FindSpot(string id) => Spots.Find(s => s.Id == id);
+        /// <summary>Null for a claim that nothing contradicts.</summary>
+        public InvestigationContradiction FindContradiction(string claim) => Contradictions.Find(c => c.Claim == claim);
     }
 }

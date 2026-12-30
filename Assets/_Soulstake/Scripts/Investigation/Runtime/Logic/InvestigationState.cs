@@ -29,7 +29,7 @@ namespace Soulstake.Investigation
     /// <summary>
     /// Everything about the progress that a save file will need, and nothing about animation. Each fact is kept
     /// once: standing on the same place, a first visit being over, the special talk being over, the next testimony
-    /// of a person and the newest memo are all derived.
+    /// of a person, the newest memo, the claims still to be answered, the name of the demon and the defeat are all derived.
     /// Lists instead of sets, because JsonUtility cannot store sets and the order matters.
     /// </summary>
     [Serializable]
@@ -52,7 +52,8 @@ namespace Soulstake.Investigation
         public List<string> Examined = new List<string>();
         /// <summary>person:approach. Whether it worked follows from the data.</summary>
         public List<string> Tried = new List<string>();
-        /// <summary>Claims that have been contradicted. Nothing in this step adds any.</summary>
+        /// <summary>Claims that have been contradicted, in the order they were solved. Those whose scenes have not played
+        /// to their end are still to be answered.</summary>
         public List<string> Solved = new List<string>();
         /// <summary>In half segments.</summary>
         public int Incense;

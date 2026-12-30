@@ -14,6 +14,14 @@ namespace Soulstake.Investigation
         [Tooltip("When the hand puts the shadow down, counted from the start of the hand.")]
         [Min(0)] public float ShadowPlacedSeconds = 0.9f;
 
+        [Tooltip("How long the incense takes to burn down or grow back to a new length.")]
+        [Min(0.01f)] public float IncenseSeconds = 1.4f;
+        [Tooltip("The cut-in of the first solved contradiction, and of those after it. Both contain the hold.")]
+        [Min(0.01f)] public float FirstVerdictSeconds = 1.45f;
+        [Min(0.01f)] public float VerdictSeconds = 1.05f;
+        [Tooltip("How long the finished cut-in stands still at its end.")]
+        [Min(0)] public float VerdictHoldSeconds = 0.45f;
+
         [Header("Visits")]
         [Tooltip("The starting place is one of the visited places.")]
         public bool StartCountsAsVisited = true;

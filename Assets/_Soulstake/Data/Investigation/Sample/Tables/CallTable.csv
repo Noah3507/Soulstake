@@ -27,5 +27,9 @@
 대화,cook +2,s_cook2 → s_cook2_salt
 실패,cook,s_cook_no
 모순,note3,s_counter
+모순,note6,s_key_lie → s_apology
+모순,note7,"() => [has('note2') && 's_apology', 's_roof_lie']"
+진행,later,s_later
+진행,bad,s_defeat
 반론승리,r1,s_win
 진행,reveal,s_named

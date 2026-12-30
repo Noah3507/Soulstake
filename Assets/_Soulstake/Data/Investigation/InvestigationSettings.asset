@@ -17,6 +17,10 @@ MonoBehaviour:
     WalkSeconds: 0.42
     HandSeconds: 1.4
     ShadowPlacedSeconds: 0.9
+    IncenseSeconds: 1.4
+    FirstVerdictSeconds: 1.45
+    VerdictSeconds: 1.05
+    VerdictHoldSeconds: 0.45
     StartCountsAsVisited: 1
     FirstLineKey: first
     LinePriority:
