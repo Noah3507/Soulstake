@@ -6,6 +6,7 @@ using Soulstake.VisualNovel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
@@ -128,6 +129,81 @@ namespace Soulstake.Investigation.Tests
         }
 
         protected Vector2 At(string place) => Board.Places[place].Disc.position;
+
+        protected static Vector2 Center(Component target)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)target.transform).GetWorldCorners(corners);
+            return (corners[0] + corners[2]) / 2;
+        }
+
+        protected IEnumerator Click(Component target)
+        {
+            Assert.IsNotNull(target);
+            yield return Click(Center(target));
+        }
+
+        /// <summary>A review state at a place, with nothing else changed unless asked for.</summary>
+        protected IEnumerator StartAt(string place, System.Action<InvestigationState> change = null)
+        {
+            _panel.StartWith(s =>
+            {
+                s.Detective = place;
+                change?.Invoke(s);
+            });
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TakesInput);
+        }
+
+        protected IEnumerator Finish()
+        {
+            Assert.AreEqual(InvestigationPhase.Scene, _player.Phase);
+            PlayScene();
+            Skip(1);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TakesInput);
+        }
+
+        /// <summary>Presses and releases at once. The input module joins clicks of one frame, this does not.</summary>
+        protected static void Tap(BoardClickArea area)
+        {
+            var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            area.OnPointerDown(pointer);
+            area.OnPointerClick(pointer);
+        }
+
+        protected static void Tap(InvestigationButton button) => Tap(button.GetComponentInChildren<BoardClickArea>(true));
+
+        protected void Choose(string memo)
+        {
+            var card = _player.Notebook.MemoCard(memo);
+            if (card != null) Tap(card.Area);
+        }
+
+        public enum DisableOrder { InvestigationFirst, NovelFirst, WholeScreen }
+
+        protected IEnumerator DisableAndEnable(DisableOrder order)
+        {
+            var screen = _player.transform.root.gameObject;
+            if (order == DisableOrder.WholeScreen) screen.SetActive(false);
+            else if (order == DisableOrder.InvestigationFirst)
+            {
+                _player.enabled = false;
+                _player.Vn.enabled = false;
+            }
+            else
+            {
+                _player.Vn.enabled = false;
+                _player.enabled = false;
+            }
+            yield return null;
+            screen.SetActive(true);
+            _player.Vn.enabled = _player.enabled = true;
+            yield return null;
+            yield return null;
+        }
     }
 }
 #endif

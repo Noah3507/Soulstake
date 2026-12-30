@@ -21,42 +21,6 @@ namespace Soulstake.Investigation.Tests
         private SearchView Search => _player.Search;
         private NotebookView Notebook => _player.Notebook;
 
-        private static Vector2 Center(Component target)
-        {
-            var corners = new Vector3[4];
-            ((RectTransform)target.transform).GetWorldCorners(corners);
-            return (corners[0] + corners[2]) / 2;
-        }
-
-        private IEnumerator Click(Component target)
-        {
-            Assert.IsNotNull(target);
-            yield return Click(Center(target));
-        }
-
-        /// <summary>A review state at a place, with nothing else changed unless asked for.</summary>
-        private IEnumerator StartAt(string place, System.Action<InvestigationState> change = null)
-        {
-            _panel.StartWith(s =>
-            {
-                s.Detective = place;
-                change?.Invoke(s);
-            });
-            yield return null;
-            yield return null;
-            Assert.IsTrue(_player.TakesInput);
-        }
-
-        private IEnumerator Finish()
-        {
-            Assert.AreEqual(InvestigationPhase.Scene, _player.Phase);
-            PlayScene();
-            Skip(1);
-            yield return null;
-            yield return null;
-            Assert.IsTrue(_player.TakesInput);
-        }
-
         // ---- Searching ----
 
         [UnityTest]
@@ -566,8 +530,6 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual(InvestigationScreen.Board, _player.Screen);
         }
 
-        public enum DisableOrder { InvestigationFirst, NovelFirst, WholeScreen }
-
         [UnityTest]
         public IEnumerator Disabled_KeepsTheResultInEveryOrder([Values(0, 1, 2)] int kind, [Values] DisableOrder order)
         {
@@ -665,9 +627,9 @@ namespace Soulstake.Investigation.Tests
         // ---- Private data. Skipped where it does not exist. ----
 
         [UnityTest]
-        public IEnumerator LocalChapter_PlaysTheExpectedActionsOnScreen()
+        public IEnumerator LocalChapter_PlaysTheExpectedActionsOnScreen([Values("", "_remote", "_defeat")] string route)
         {
-            const string file = "_private/investigation/chapter01/expected_actions.csv";
+            var file = $"_private/investigation/chapter01/expected_actions{route}.csv";
             var content = InvestigationContent.LocalContentProvider?.Invoke();
             if (content == null || !File.Exists(file)) Assert.Ignore("비공개 챕터 데이터나 예상 행동이 없어 검사하지 않았습니다.");
             _panel.Open(content);
@@ -680,12 +642,14 @@ namespace Soulstake.Investigation.Tests
             {
                 var row = line.Split(',');
                 bool done;
-                if (row[0] == "move") done = _player.TryMove(row[1]);
+                var claims = row[1].Split('+');
+                if (row[0] == "contradict") done = Submit(claims[0], claims[1]);
+                else if (row[0] == "move") done = _player.TryMove(row[1]);
                 else if (row[0] == "examine")
                 {
                     done = _player.TryOpenSearch();
                     yield return null;
-                    while (!Search.Spots.Contains(row[1])) yield return Click(Search.ScreenButton);
+                    while (done && !Search.Spots.Contains(row[1])) yield return Click(Search.ScreenButton);
                     done &= _player.TryExamine(row[1]);
                 }
                 else
@@ -696,25 +660,49 @@ namespace Soulstake.Investigation.Tests
                 Assert.AreEqual(row[3] != "refused", done, line);
                 if (done)
                 {
-                    Skip(0.5f);
-                    Assert.AreEqual(row[3], string.Join(" ", State.Request.Scenes), line);
-                    played.AddRange(State.Request.Scenes);
-                    PlayScene();
-                    Skip(1);
+                    // What plays may take several requests: a visit, a talk and the answers to claims.
+                    var scenes = new List<string>();
+                    for (var i = 0; _player.Phase != InvestigationPhase.Free && _player.Phase != InvestigationPhase.Defeated; i++)
+                    {
+                        Assert.Less(i, 100000, line);
+                        foreach (var scene in State.Request.Scenes)
+                            if (scenes.LastOrDefault() != scene && !scenes.Contains(scene)) scenes.Add(scene);
+                        if (_player.Phase == InvestigationPhase.Scene) Runner.Advance();
+                        Skip(0.05f);
+                    }
+                    Assert.AreEqual(row[3], string.Join(" ", scenes), line);
+                    played.AddRange(scenes);
+                    Skip(2);
                     yield return null;
                     yield return null;
                 }
                 Assert.IsNull(_player.Message, line);
-                Assert.IsTrue(_player.TakesInput, line);
-                if (row[0] == "examine")
+                Assert.AreEqual(row[4] != "0", _player.TakesInput, line);
+                if (Search.Visible) yield return Click(Search.LeaveButton);
+                Assert.AreEqual((row[2], row[4], row[5]), (State.Memos.Count.ToString(), State.Incense.ToString(), State.Solved.Count.ToString()), line);
+                Assert.AreEqual(State.Incense, Board.ShownIncense, line);
+                if (_player.LookingUp && _player.TakesInput)
                 {
-                    Assert.IsTrue(Search.Visible, line);
-                    yield return Click(Search.LeaveButton);
+                    yield return Press(Key.Space);
+                    Skip(1);
                 }
-                Assert.AreEqual(row[2], State.Memos.Count.ToString(), line);
             }
             CollectionAssert.IsSubsetOf(played.Distinct(), State.PlayedScenes);
-            Assert.IsEmpty(State.Solved);
+            Assert.AreEqual(route == "_defeat", _player.Defeat.Visible);
+        }
+
+        /// <summary>Through the notebook. Leaves everything closed when the pair is refused.</summary>
+        private bool Submit(string claim, string proof)
+        {
+            if (!_player.TryOpenNotebook() || !_player.TryOpenContradiction()) return false;
+            Choose(claim);
+            Choose(proof);
+            var done = _player.TryContradict();
+            if (done) return true;
+            Assert.IsTrue(_player.GiveUpContradiction());
+            _player.TryCloseNotebook();
+            Skip(1);
+            return false;
         }
     }
 }

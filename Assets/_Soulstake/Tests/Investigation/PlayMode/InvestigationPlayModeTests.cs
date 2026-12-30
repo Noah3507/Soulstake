@@ -523,8 +523,6 @@ namespace Soulstake.Investigation.Tests
         }
 
         /// <summary>Unity does not promise which component is disabled first.</summary>
-        public enum DisableOrder { InvestigationFirst, NovelFirst, WholeScreen }
-
         private void SetEnabled(DisableOrder order, bool value)
         {
             if (order == DisableOrder.WholeScreen)
