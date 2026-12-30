@@ -46,7 +46,7 @@ namespace Soulstake.Investigation
         {
             move = default;
             if (State.Request.Active || !InvestigationRules.CanMove(Data, State, to)) return false;
-            move = InvestigationRules.Move(Data, State, Config, to, _broken);
+            move = InvestigationRules.Move(Data, State, to, _broken);
             State.Detective = move.To;
             State.Shadow = move.ShadowTo;
             if (!State.Visited.Contains(move.To)) State.Visited.Add(move.To);
@@ -146,22 +146,33 @@ namespace Soulstake.Investigation
             State.Request = new SceneRequest();
         }
 
-        /// <summary>The next line for a click on the demon, or null when the table has none that fits.</summary>
-        public DemonLine NextDemonLine()
+        private DemonLine FirstLine => Data.DemonLines.Find(l => l.Key == Config.FirstLineKey);
+
+        /// <summary>The demon has not spoken yet and has a line for that.</summary>
+        public bool FirstLineWaits => !State.DemonHasSpoken && FirstLine != null;
+
+        /// <summary>The very first line. Call it only when the line is shown, because it counts as said from then on.</summary>
+        public string SayFirstLine()
         {
-            if (!State.DemonHasSpoken)
-            {
-                State.DemonHasSpoken = true;
-                var first = Data.DemonLines.Find(l => l.Key == Config.FirstLineKey);
-                if (first != null) return first;
-            }
+            State.DemonHasSpoken = true;
+            return Words(FirstLine);
+        }
+
+        /// <summary>Casual before the name is revealed, polite afterwards.</summary>
+        private string Words(DemonLine line) => InvestigationRules.NameRevealed(Data, State) ? line.RevealedText : line.Text;
+
+        /// <summary>The next line for a click on the demon, or null when the table has none that fits.</summary>
+        public string NextDemonLine()
+        {
+            if (FirstLineWaits) return SayFirstLine();
+            State.DemonHasSpoken = true;
             var lines = InvestigationRules.DemonLines(Data, State, Config);
             if (!lines.SequenceEqual(_lines))
             {
                 _lines = lines;
                 _nextLine = 0;
             }
-            return lines.Count == 0 ? null : lines[_nextLine++ % lines.Count];
+            return lines.Count == 0 ? null : Words(lines[_nextLine++ % lines.Count]);
         }
     }
 }

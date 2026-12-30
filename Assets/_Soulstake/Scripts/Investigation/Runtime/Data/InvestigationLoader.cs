@@ -305,6 +305,11 @@ namespace Soulstake.Investigation
                     else if (IsPlace(key)) Data.MainScreens[key] = value;
                     else Reference(false, Chapter, row, "key", key);
                 }
+                else if (key == "demon_named")
+                {
+                    Reference(_scenes.Contains(value), Chapter, row, "value", value);
+                    Data.RevealScene = value;
+                }
                 else if (key != "chapter" && key != "detective" && key != "shadow") Error("invest.chapter", Chapter, row, "알 수 없는 챕터 설정입니다.", key);
             }
 

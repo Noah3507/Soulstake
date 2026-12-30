@@ -14,17 +14,15 @@ namespace Soulstake.Investigation
         [Tooltip("When the hand puts the shadow down, counted from the start of the hand.")]
         [Min(0)] public float ShadowPlacedSeconds = 0.9f;
 
-        [Header("Provisional: visits and the demon's special talk")]
+        [Header("Visits")]
         [Tooltip("The starting place is one of the visited places.")]
         public bool StartCountsAsVisited = true;
-        [Tooltip("On a move that also starts a first visit, the special talk waits for the next move. Off = both play, visit first.")]
-        public bool TalkWaitsForFirstVisit = true;
 
-        [Header("Provisional: which line the demon says when clicked")]
-        [Tooltip("Key of the line for the very first click. Empty = none.")]
+        [Header("What the demon says")]
+        [Tooltip("Key of the line said once after the opening, or on the very first click when the opening was skipped. Empty = none.")]
         public string FirstLineKey = "first";
-        [Tooltip("Most urgent first. incense = low or half, place = current place ID, memos = few or many. Anything else is used as a key.")]
-        public string[] LinePriority = { "incense", "place", "memos", "any" };
+        [Tooltip("On a click, most urgent first. verdict = hit or miss, incense = low or half, near = the shadow is here or next door, place = current place ID, memos = few or many. Anything else is used as a key. Keys without a line are passed over.")]
+        public string[] LinePriority = { "verdict", "incense", "near", "place", "memos", "any" };
         [Tooltip("In half segments: 'low' up to here.")]
         public int LowIncense = 2;
         [Tooltip("In half segments: 'half' up to here.")]

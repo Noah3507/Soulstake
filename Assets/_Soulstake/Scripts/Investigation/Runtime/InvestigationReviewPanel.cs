@@ -174,6 +174,12 @@ namespace Soulstake.Investigation
             s.Incense = s.Incense > rules.HalfIncense ? rules.HalfIncense : s.Incense > rules.LowIncense ? rules.LowIncense : Data.MaxIncense;
         });
 
+        /// <summary>As if the demon had been given a name, or not yet, for the way he speaks.</summary>
+        public void ToggleNameReveal() => StartWith(s =>
+        {
+            if (!s.PlayedScenes.Remove(Data.RevealScene)) s.PlayedScenes.Add(Data.RevealScene);
+        });
+
         private IEnumerable<CallCondition> TalkConditions() =>
             Data.Calls.Where(c => c.Action == CallAction.Progress && c.Key == CallAction.DemonTalk).SelectMany(c => c.All.Concat(c.Any));
 
@@ -207,6 +213,7 @@ namespace Soulstake.Investigation
                 AddButton("선행 모순 모두 해결한 상태로", SolveClaims);
                 AddButton("조사 기록 모두 채우기 (메모 제외)", ExamineEverything);
                 AddButton("향 바꾸기 (가득, 절반, 부족)", ChangeIncense);
+                if (Data.RevealScene != null) AddButton("악령의 이름 공개 전/후 바꾸기", ToggleNameReveal);
             }
 
             var text = new StringBuilder();
@@ -263,7 +270,7 @@ namespace Soulstake.Investigation
                         $"\n메모 {state.Memos.Count}장, 향 {state.Incense}/{Data.MaxIncense} (반 마디)" +
                         $"\n조사 {state.Examined.Count}/{Data.Spots.Count}곳, 해결한 모순 {state.Solved.Count}개" +
                         $"\n호감도 {string.Join(", ", state.Favor.Select(f => f.Person + " " + f.Value))}" +
-                        $"\n끝난 장면 {state.PlayedScenes.Count}개" +
+                        $"\n끝난 장면 {state.PlayedScenes.Count}개, 악령의 이름 {(InvestigationRules.NameRevealed(Data, state) ? "공개 후" : "공개 전")}" +
                         $"\n진행 {_player.Phase}, 화면 {_player.Screen}, 시점 {(_player.LookMoving ? "전환 중" : _player.LookingUp ? "악령" : "판")}, 입력 {(_player.TakesInput ? "받음" : "막음")}";
                 var group = _player.Vn.Runner.Group;
                 if (_player.Phase == InvestigationPhase.Scene && group != null) text += $"\n장면 {group.Scene.Id} / 순번 {group.Step}";

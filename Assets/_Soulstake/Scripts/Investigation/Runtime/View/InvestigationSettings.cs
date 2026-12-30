@@ -33,7 +33,7 @@ namespace Soulstake.Investigation
         [Min(0)] public float HandDistance = 240;
 
         [Header("Search")]
-        [Tooltip("Provisional: size of the pictures the positions of the spots table refer to.")]
+        [Tooltip("Size of the pictures the positions of the spots table refer to.")]
         public Vector2 SearchSize = new Vector2(1600, 900);
 
         [Header("Look")]

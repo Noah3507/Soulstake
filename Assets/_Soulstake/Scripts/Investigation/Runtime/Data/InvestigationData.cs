@@ -158,6 +158,8 @@ namespace Soulstake.Investigation
         public readonly HashSet<string> ScenesWithoutApproach = new HashSet<string>(StringComparer.Ordinal);
         /// <summary>Names of the main search screens, for places that have more than one. By place ID.</summary>
         public readonly Dictionary<string, string> MainScreens = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>The scene that gives the demon a name. Null: he keeps none, and stays casual.</summary>
+        public string RevealScene;
         /// <summary>Staging instructions that nothing plays yet.</summary>
         public int PendingDirections;
 

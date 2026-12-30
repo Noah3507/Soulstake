@@ -63,6 +63,10 @@ namespace Soulstake.Investigation
         private bool _waitForRelease;
         /// <summary>The game has started, but the board has not been handed over yet.</summary>
         private bool _opening;
+        /// <summary>The first line of the demon comes as soon as the board is handed over.</summary>
+        private bool _greets;
+        /// <summary>The picture of the place stands behind the scenes of a first visit.</summary>
+        private bool _scenery;
 
         public InvestigationSettings Settings => _settings;
         public BoardView Board => _board;
@@ -207,6 +211,7 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Free;
             _pendingShadow = null;
             _opening = false;
+            _greets = false;
             ShowBoard();
             _lookUp = false;
             _look = 0;
@@ -225,6 +230,7 @@ namespace Soulstake.Investigation
             Phase = InvestigationPhase.Closed;
             Message = message;
             _opening = false;
+            _greets = false;
             ShowBoard();
             // Before the first game nothing else draws it.
             _board.ShowMessage(message);
@@ -234,6 +240,7 @@ namespace Soulstake.Investigation
         private void ShowBoard()
         {
             Screen = InvestigationScreen.Board;
+            _scenery = false;
             _search.SetVisible(false);
             _notebook.Close();
         }
@@ -246,8 +253,14 @@ namespace Soulstake.Investigation
                 if (!completed) Stop(OpeningStopped + "\n" + Message);
                 else PlayScenes(InvestigationRules.Scenes(Session.Data, Session.State, CallAction.Progress, CallAction.Board), false, false, all =>
                 {
-                    if (all) Return();
-                    else Stop(OpeningStopped + "\n" + Message);
+                    if (!all)
+                    {
+                        Stop(OpeningStopped + "\n" + Message);
+                        return;
+                    }
+                    // He speaks first, so the board waits below until the player lowers the head.
+                    _greets = _lookUp = Session.FirstLineWaits;
+                    Return();
                 });
             });
         }
@@ -282,6 +295,19 @@ namespace Soulstake.Investigation
         {
             _lookUp = Session.State.Request.ReturnToDemonView;
             Session.EndScenes(completed, broken);
+        }
+
+        /// <summary>The scenes of a move: the first visit in front of its place, then the special talk over the board.</summary>
+        private void PlayArrival(MoveResult move)
+        {
+            _scenery = move.VisitScenes.Count > 0;
+            if (_scenery) _search.OpenScenery(Session, _catalog);
+            PlayScenes(move.VisitScenes, false, true, completed =>
+            {
+                _scenery = false;
+                if (completed) PlayScenes(move.TalkScenes, false, true, _ => Return());
+                else Return();
+            });
         }
 
         private void Return()
@@ -363,7 +389,7 @@ namespace Soulstake.Investigation
                 return;
             }
             var line = Session.NextDemonLine();
-            if (line != null) _board.ShowBubble(line.Text);
+            if (line != null) _board.ShowBubble(line);
         }
 
         /// <summary>Walks to a neighbouring place. Does nothing for other places or while input is closed.</summary>
@@ -460,7 +486,7 @@ namespace Soulstake.Investigation
             Render(dt);
 
             var before = Phase;
-            if (Phase == InvestigationPhase.Walking && !_board.DetectiveWalking) PlayScenes(_pendingShadow.Value.Scenes, false, true, _ => Return());
+            if (Phase == InvestigationPhase.Walking && !_board.DetectiveWalking) PlayArrival(_pendingShadow.Value);
             else if (Phase == InvestigationPhase.Scene && Session.State.Request.Active) TrackScene();
             else if (Phase == InvestigationPhase.Returning && !LookMoving && _dim <= 0)
             {
@@ -468,6 +494,8 @@ namespace Soulstake.Investigation
                 // Only now, so the player sees it.
                 if (_pendingShadow.HasValue) _board.CarryShadow(_pendingShadow.Value);
                 _pendingShadow = null;
+                if (_greets) _board.ShowBubble(Session.SayFirstLine());
+                _greets = false;
             }
             // Panels of the old phase must not stay for another frame.
             if (Phase != before) Render(0);
@@ -487,7 +515,7 @@ namespace Soulstake.Investigation
                 Screen == InvestigationScreen.Board);
             _actions.Refresh();
             // Out of the way while the demon is in view.
-            _search.SetVisible(Screen == InvestigationScreen.Search && !_lookUp && _look <= 0);
+            _search.SetVisible((Screen == InvestigationScreen.Search || _scenery) && !_lookUp && _look <= 0);
         }
 
         private static bool AnyAdvanceInputHeld()

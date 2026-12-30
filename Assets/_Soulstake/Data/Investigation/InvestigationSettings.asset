@@ -18,10 +18,11 @@ MonoBehaviour:
     HandSeconds: 1.4
     ShadowPlacedSeconds: 0.9
     StartCountsAsVisited: 1
-    TalkWaitsForFirstVisit: 1
     FirstLineKey: first
     LinePriority:
+    - verdict
     - incense
+    - near
     - place
     - memos
     - any
