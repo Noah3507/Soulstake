@@ -84,6 +84,18 @@ namespace Soulstake.Investigation.Tests
             }
         }
 
+        /// <summary>The same, but stops in the very frame in which the novel hands over, before the investigation goes on.</summary>
+        protected void PlaySceneUpToItsEnd()
+        {
+            for (var i = 0; _player.Phase == InvestigationPhase.Scene; i++)
+            {
+                Assert.Less(i, 20000, "The scene never ends.");
+                Runner.Advance();
+                _player.Step(0.05f);
+                _player.Vn.Step(0.05f);
+            }
+        }
+
         protected void MoveAndFinish(string to)
         {
             Assert.IsTrue(_player.TryMove(to), to);

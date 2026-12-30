@@ -121,6 +121,8 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Chapter, "screen.room3_2", "screen.room3_9", "invest.reference")]
         [TestCase(InvestigationLoader.Chapter, "안쪽", "", "invest.chapter")]
         [TestCase(InvestigationLoader.Chapter, "no_approach", "no_aproach", "invest.chapter")]
+        [TestCase(InvestigationLoader.Chapter, "demon_named,s_named", "demon_named,s_nobody", "invest.reference")]
+        [TestCase(InvestigationLoader.Chapter, "demon_named,s_named", "demon_named,", "invest.reference")]
         public void BrokenTable_IsRefusedWithItsReason(string table, string find, string replace, string code)
         {
             var report = new VnReport();
