@@ -1,3 +1,5 @@
 키,값,단위
 segments,4,마디
 favorMax,2,단계
+contraWin,1,반 마디
+contraLose,2,반 마디

@@ -18,17 +18,22 @@ namespace Soulstake.Investigation
     {
         public readonly string From, To, ShadowFrom, ShadowTo;
         public readonly ShadowMove Shadow;
-        /// <summary>Scenes this move starts, in order. Decided before the move changed anything else.</summary>
-        public readonly IReadOnlyList<string> Scenes;
+        /// <summary>Scenes this move starts. Decided before the move changed anything else.</summary>
+        public readonly IReadOnlyList<string> VisitScenes;
+        /// <summary>The special talk of the demon, which plays after them.</summary>
+        public readonly IReadOnlyList<string> TalkScenes;
+        /// <summary>Both, in order.</summary>
+        public IReadOnlyList<string> Scenes => VisitScenes.Concat(TalkScenes).ToList();
 
-        public MoveResult(string from, string to, string shadowFrom, string shadowTo, ShadowMove shadow, IReadOnlyList<string> scenes)
+        public MoveResult(string from, string to, string shadowFrom, string shadowTo, ShadowMove shadow, IReadOnlyList<string> visitScenes, IReadOnlyList<string> talkScenes)
         {
             From = from;
             To = to;
             ShadowFrom = shadowFrom;
             ShadowTo = shadowTo;
             Shadow = shadow;
-            Scenes = scenes;
+            VisitScenes = visitScenes;
+            TalkScenes = talkScenes;
         }
     }
 
@@ -121,14 +126,13 @@ namespace Soulstake.Investigation
 
         /// <summary>The whole result of a legal move, computed from the state before it.</summary>
         /// <param name="broken">Scenes that failed before and must not hold anything else up.</param>
-        public static MoveResult Move(InvestigationData data, InvestigationState state, InvestigationConfig config, string to, ICollection<string> broken)
+        public static MoveResult Move(InvestigationData data, InvestigationState state, string to, ICollection<string> broken)
         {
             if (!CanMove(data, state, to)) throw new InvalidOperationException("이어지지 않은 장소로는 이동할 수 없습니다.");
             var shadow = MoveShadow(data, state.Detective, to, state.Shadow, out var shadowTo);
-            var scenes = OnceOnly(data, state, CallAction.FirstVisit, to, broken);
-            if (scenes.Count == 0 || !config.TalkWaitsForFirstVisit)
-                scenes.AddRange(OnceOnly(data, state, CallAction.Progress, CallAction.DemonTalk, broken));
-            return new MoveResult(state.Detective, to, state.Shadow, shadowTo, shadow, scenes);
+            // Whether a place is new does not depend on it having scenes. A visit that broke off goes on first.
+            var talk = state.Visited.Contains(to) ? OnceOnly(data, state, CallAction.Progress, CallAction.DemonTalk, broken) : new List<string>();
+            return new MoveResult(state.Detective, to, state.Shadow, shadowTo, shadow, OnceOnly(data, state, CallAction.FirstVisit, to, broken), talk);
         }
 
         // ---- People and memos ----
@@ -172,6 +176,36 @@ namespace Soulstake.Investigation
             return scenes;
         }
 
+        // ---- Contradictions ----
+
+        /// <summary>The incense has burned down. Nothing can be done any more.</summary>
+        public static bool IsDefeated(InvestigationState state) => state.Incense <= 0;
+
+        /// <summary>Only what somebody claims or wants can be shown to be false.</summary>
+        public static bool IsClaim(InvestigationMemo memo) => memo.Kind == MemoKind.Claim || memo.Kind == MemoKind.Motive;
+
+        /// <summary>Whether a memo can be accused. True as well for claims nothing contradicts: the screen must not tell.</summary>
+        public static bool CanAccuse(InvestigationData data, InvestigationState state, string memo) =>
+            state.Memos.Contains(memo) && IsClaim(data.FindMemo(memo)) && !state.Solved.Contains(memo);
+
+        public static bool CanContradict(InvestigationData data, InvestigationState state, string claim, string proof) =>
+            !IsDefeated(state) && claim != proof && state.Memos.Contains(proof) && CanAccuse(data, state, claim);
+
+        /// <summary>
+        /// Claims whose answer has not been played to its end, in the order they were solved. Derived, so nothing can
+        /// get out of step: scenes shared by two answers, a scene that broke off, or any order of solving.
+        /// </summary>
+        /// <param name="here">Only those that can be answered where the detective stands.</param>
+        public static List<string> WaitingAnswers(InvestigationData data, InvestigationState state, ICollection<string> broken, bool here)
+        {
+            bool Here(string place) => place == null || place == state.Detective;
+            return state.Solved.Where(c => (!here || Here(data.FindContradiction(c)?.PlaceId)) && Answer(data, state, c, broken).Count > 0).ToList();
+        }
+
+        /// <summary>What is left of the answer to a solved claim. Ask right before playing it: another answer may have changed it.</summary>
+        public static List<string> Answer(InvestigationData data, InvestigationState state, string claim, ICollection<string> broken) =>
+            OnceOnly(data, state, CallAction.Contradiction, claim, broken);
+
         /// <summary>Owned memos, newest first.</summary>
         /// <param name="place">Null for all places.</param>
         public static List<InvestigationMemo> OwnedMemos(InvestigationData data, InvestigationState state, string place = null)
@@ -188,17 +222,23 @@ namespace Soulstake.Investigation
             return last == null || data.FindMemo(last).OwnedAtStart ? null : last;
         }
 
+        /// <summary>Whether the scene that gives the demon a name has played to its end.</summary>
+        public static bool NameRevealed(InvestigationData data, InvestigationState state) => data.RevealScene != null && state.PlayedScenes.Contains(data.RevealScene);
+
         /// <summary>
         /// Lines that fit the situation, in the order they are said: the first line of every fitting key from the
         /// most urgent one down, then the second lines, and so on.
         /// </summary>
-        public static List<DemonLine> DemonLines(InvestigationData data, InvestigationState state, InvestigationConfig config)
+        /// <param name="verdict">How the last contradiction went: hit, miss or null.</param>
+        public static List<DemonLine> DemonLines(InvestigationData data, InvestigationState state, InvestigationConfig config, string verdict = null)
         {
             var groups = new List<List<DemonLine>>();
             foreach (var name in config.LinePriority)
             {
                 var key = name;
-                if (name == "incense") key = state.Incense <= config.LowIncense ? "low" : state.Incense <= config.HalfIncense ? "half" : null;
+                if (name == "verdict") key = verdict;
+                else if (name == "incense") key = state.Incense <= config.LowIncense ? "low" : state.Incense <= config.HalfIncense ? "half" : null;
+                else if (name == "near") key = Distance(data, state.Shadow, state.Detective) <= 1 ? name : null;
                 else if (name == "place") key = state.Detective;
                 else if (name == "memos") key = state.Memos.Count <= config.FewMemos ? "few" : state.Memos.Count >= config.ManyMemos ? "many" : null;
                 groups.Add(key == null ? new List<DemonLine>() : data.DemonLines.FindAll(l => l.Key == key));

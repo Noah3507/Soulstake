@@ -313,12 +313,33 @@ namespace Soulstake.Investigation.Tests
                 }
             }
             // A locked testimony also holds back those after it.
+            // Then every contradiction as well, and nothing but the memo of a rebuttal is left.
             var locked = data.Memos.Where(m => m.Source == MemoSource.Rebuttal).Select(m => m.Id)
                 .Concat(data.People.SelectMany(p => p.Testimonies.SkipWhile(t => data.FindMemo(t).NeedsSolved.Length == 0))).ToList();
             Assert.IsNotEmpty(locked);
             CollectionAssert.AreEquivalent(data.Memos.Select(m => m.Id).Except(locked), session.State.Memos);
             Assert.IsEmpty(session.State.Solved);
             Assert.IsTrue(data.People.Where(p => p.HasFavor).All(p => InvestigationRules.Favor(session.State, p.Id) == data.MaxFavor));
+            for (var before = -1; before != session.State.Memos.Count + session.State.Solved.Count;)
+            {
+                before = session.State.Memos.Count + session.State.Solved.Count;
+                foreach (var c in data.Contradictions)
+                    if (session.TryContradict(c.Claim, c.Proof, out var verdict))
+                    {
+                        Assert.IsTrue(verdict.Correct);
+                        if (verdict.Scenes.Count > 0) Assert.IsTrue(Played(true, verdict.Scenes));
+                    }
+                foreach (var person in data.People)
+                {
+                    session.State.Detective = person.PlaceId;
+                    while (Played(session.TryAsk(person.Id, out var scenes), scenes)) { }
+                    while (session.NextAnswer() is IReadOnlyList<string> answer) Assert.IsTrue(Played(true, answer));
+                }
+            }
+            CollectionAssert.AreEquivalent(data.Memos.Where(m => m.Source != MemoSource.Rebuttal).Select(m => m.Id), session.State.Memos);
+            CollectionAssert.AreEquivalent(data.Contradictions.Select(c => c.Claim), session.State.Solved);
+            Assert.IsEmpty(session.WaitingAnswers);
+            Assert.AreEqual(data.MaxIncense, session.State.Incense);
         }
 
         // ---- State and notebook ----

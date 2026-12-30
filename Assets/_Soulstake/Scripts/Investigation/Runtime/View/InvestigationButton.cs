@@ -9,8 +9,6 @@ namespace Soulstake.Investigation
     /// <summary>A button of the investigation. A blocked one stays visible and ignores clicks.</summary>
     public sealed class InvestigationButton : MonoBehaviour
     {
-        private const float BlockedAlpha = 0.45f;
-
         [SerializeField] private Image _back;
         [SerializeField] private TMP_Text _label;
         [Tooltip("Why it is blocked, or a result. Optional.")]
@@ -18,6 +16,7 @@ namespace Soulstake.Investigation
         [Tooltip("Shown while it is selected. Optional.")]
         [SerializeField] private GameObject _selection;
         [SerializeField] private BoardClickArea _area;
+        [SerializeField, Range(0, 1)] private float _blockedAlpha = 0.45f;
 
         private float _alpha = -1;
 
@@ -40,9 +39,9 @@ namespace Soulstake.Investigation
             if (_selection != null) _selection.SetActive(selected);
             if (_alpha < 0) _alpha = _back.color.a;
             var color = _back.color;
-            color.a = usable ? _alpha : _alpha * BlockedAlpha;
+            color.a = usable ? _alpha : _alpha * _blockedAlpha;
             _back.color = color;
-            _label.alpha = usable ? 1 : BlockedAlpha;
+            _label.alpha = usable ? 1 : _blockedAlpha;
         }
 
         /// <summary>Copies of a template that are kept and used again. Those above the count are hidden.</summary>

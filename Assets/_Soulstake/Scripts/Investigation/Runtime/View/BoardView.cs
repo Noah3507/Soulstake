@@ -60,6 +60,10 @@ namespace Soulstake.Investigation
         private InvestigationSession _session;
         private float _incenseLength;
         private float _incenseTop;
+        /// <summary>The incense on screen, which follows the state only while the player can watch it.</summary>
+        private float _shownIncense, _incenseFrom;
+        private int _incenseTo;
+        private float _burned;
 
         private InvestigationPlace _detectiveFrom, _detectiveTo;
         private float _walked;
@@ -100,6 +104,9 @@ namespace Soulstake.Investigation
         public string DetectiveAt => _detectiveTo?.Id;
         public string ShadowAt => _shadowTo?.Id;
         public bool DetectiveWalking => _walked < _settings.Rules.WalkSeconds;
+        /// <summary>In half segments.</summary>
+        public float ShownIncense => _shownIncense;
+        public string IncenseText => _incenseText.text;
         public bool HandMoving => _carried < _settings.Rules.HandSeconds;
 
         private void Awake()
@@ -160,6 +167,8 @@ namespace Soulstake.Investigation
             _walked = _settings.Rules.WalkSeconds;
             _carried = _settings.Rules.HandSeconds;
             _drummed = DrumSeconds;
+            _shownIncense = _incenseFrom = _incenseTo = _session.State.Incense;
+            _burned = _settings.Rules.IncenseSeconds;
         }
 
         /// <summary>Puts the shadow down where the running hand is taking it.</summary>
@@ -199,7 +208,8 @@ namespace Soulstake.Investigation
         /// <param name="look">0 head down, 1 head up.</param>
         /// <param name="dim">0..1, how much of the darkening for a dialogue applies.</param>
         /// <param name="moveAllowed">Neighbouring places are offered.</param>
-        public void Render(float dt, float look, float dim, bool hud, bool moveAllowed, bool turnAllowed)
+        /// <param name="incenseMoves">Nothing covers the incense, so it may burn down or grow back.</param>
+        public void Render(float dt, float look, float dim, bool hud, bool moveAllowed, bool turnAllowed, bool incenseMoves)
         {
             if (_session == null) return;
             var rules = _settings.Rules;
@@ -217,6 +227,7 @@ namespace Soulstake.Investigation
             RenderPlaces(board, ease, moveAllowed);
             RenderPieces(board);
             SetAlpha(_dim, dim * _settings.DimOpacity);
+            if (incenseMoves) MoveIncense(dt);
             RenderPanels(look, hud, turnAllowed);
         }
 
@@ -280,16 +291,29 @@ namespace Soulstake.Investigation
             }
         }
 
+        /// <summary>Goes on from the length it has when the state changes again on the way.</summary>
+        private void MoveIncense(float dt)
+        {
+            var incense = _session.State.Incense;
+            if (incense != _incenseTo)
+            {
+                _incenseFrom = _shownIncense;
+                _incenseTo = incense;
+                _burned = 0;
+            }
+            _burned = Mathf.Min(_burned + dt, _settings.Rules.IncenseSeconds);
+            _shownIncense = Mathf.Lerp(_incenseFrom, _incenseTo, _burned / _settings.Rules.IncenseSeconds);
+        }
+
         private void RenderPanels(float look, bool hud, bool turnAllowed)
         {
-            var state = _session.State;
             _samePlaceMark.SetActive(_detectiveTo == _shadowTo && !DetectiveWalking && _carried >= _settings.Rules.ShadowPlacedSeconds);
-            var part = _session.Data.MaxIncense > 0 ? (float)state.Incense / _session.Data.MaxIncense : 0;
+            var part = _session.Data.MaxIncense > 0 ? _shownIncense / _session.Data.MaxIncense : 0;
             // Burns from the top, so the bottom stays.
             _incense.rectTransform.sizeDelta = new Vector2(_incense.rectTransform.sizeDelta.x, _incenseLength * part);
             _incense.rectTransform.anchoredPosition = new Vector2(_incense.rectTransform.anchoredPosition.x, _incenseTop - _incenseLength * (1 - part));
             _ember.anchoredPosition = _incense.rectTransform.anchoredPosition;
-            SetText(_incenseText, $"남은 향\n{state.Incense / 2}마디{(state.Incense % 2 > 0 ? " 반" : "")}");
+            SetText(_incenseText, "남은 향\n" + InvestigationText.Incense(_incenseTo));
 
             _hud.SetActive(hud);
             _actions.SetActive(look <= 0);

@@ -6,7 +6,7 @@ note4,trace,,room10,새 밧줄,,,,note3,,,cook,,조사
 note5,trace,,room2,젖은 우산,,,,,gardener,,,,시작
 note6,claim,gardener,room5,열쇠는 하나뿐이고 정원사가 늘 가지고 있다. 빌려준 적도 없고 잃어버린 적도 없다고 두 번이나 말했다,1,,,,,,,,심문
 note7,motive,gardener,room5,온실 지붕을 고칠 돈이 필요하다,2,,note3,,,,,,심문
-note8,testimony,cook,room12,우산을 쓴 사람이 서고로 갔다,1,"note2, note6",,,gardener,,,,심문
-note9,testimony,postman,room5,밧줄은 어제 배달했다,0,note4,,,,,,,심문
+note8,testimony,cook,room12,우산을 쓴 사람이 서고로 갔다,1,"note2, note6",,note6,gardener,,,,심문
+note9,testimony,postman,room5,밧줄은 어제 배달했다,0,note4,,note7,,,,,심문
 note10,trace,,room8,돌아온 별지도,,,,,,,,,반론
 note11,trace,,room3,우산이 하나 모자란다,,,,,cook,,,,조사

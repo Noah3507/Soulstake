@@ -1,2 +1,4 @@
 주장,반증,장면 장소,반박 후 장면
 note3,note4,즉시,s_counter
+note6,note8,room5,s_key_lie → s_apology
+note7,note9,room5,"() => [has('note2') && 's_apology', 's_roof_lie']"

@@ -24,6 +24,9 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual(3, data.People.Count);
             Assert.AreEqual(2, data.MaxFavor);
             Assert.AreEqual(8, data.MaxIncense);
+            Assert.AreEqual((1, 2), (data.ContradictionWin, data.ContradictionLose));
+            Assert.AreEqual("note3 note4 -, note6 note8 room5, note7 note9 room5",
+                string.Join(", ", data.Contradictions.Select(c => $"{c.Claim} {c.Proof} {c.PlaceId ?? "-"}")));
             Assert.AreEqual(ThreadState.Tremble, data.FindPlace("room5").Thread);
             Assert.AreEqual(ThreadState.None, data.FindPlace("room3").Thread);
             CollectionAssert.AreEquivalent(new[] { "s_board_003", "s_talk_001", "s_bell_002" }, data.DemonViewLines);
@@ -46,6 +49,27 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Memos, "room10", "room99", "invest.reference")]
         [TestCase(InvestigationLoader.Memos, "note5", "note1", "invest.duplicate")]
         [TestCase(InvestigationLoader.Contradictions, "note4", "note99", "invest.reference")]
+        [TestCase(InvestigationLoader.Contradictions, "note3,note4", "note9,note4", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Contradictions, "note3,note4", "note3,note3", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Contradictions, "note3,note4", "note3,note8", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Contradictions, "note3,note4", "note33,note4", "invest.reference")]
+        [TestCase(InvestigationLoader.Contradictions, "note7,note9", "note6,note9", "invest.duplicate")]
+        [TestCase(InvestigationLoader.Contradictions, "note8,room5", "note8,room55", "invest.reference")]
+        [TestCase(InvestigationLoader.Contradictions, "note8,room5", "note8,", "invest.reference")]
+        [TestCase(InvestigationLoader.Contradictions, "즉시,s_counter", "즉시,s_later", "invest.call")]
+        [TestCase(InvestigationLoader.Memos, ",note6,gardener", ",,gardener", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Memos, ",note6,gardener", ",note7,gardener", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Memos, "note4,trace,,room10,새 밧줄,,,,note3", "note4,trace,,room10,새 밧줄,,,,\"note3, note7\"", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Memos, "note3,claim", "note3,testimony", "invest.contradiction")]
+        [TestCase(InvestigationLoader.Rules, "contraWin,1,반 마디\n", "", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "contraWin,1", "contraWin,0", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "contraWin,1", "contraWin,9", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "contraLose,2", "contraLose,0.5", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "contraLose,2", "contraLose,-2", "invest.rule")]
+        [TestCase(InvestigationLoader.CallTable, "모순,note6,", "모순,note8,", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "진행,later,s_later\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "진행,bad,s_defeat", "진행,bad,s_defeats", "invest.reference")]
+        [TestCase(InvestigationLoader.Calls, "모순,note7,1,s_apology,has:note2", "모순,note7,1,s_apology,", "invest.conditions")]
         [TestCase(InvestigationLoader.Rebuttals, "택일", "아무거나", "invest.rebuttal")]
         [TestCase(InvestigationLoader.Rebuttals, "note4,택일", ",택일", "invest.rebuttal")]
         [TestCase(InvestigationLoader.Rebuttals, "s_win", "s_found", "invest.call")]
@@ -121,6 +145,8 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Chapter, "screen.room3_2", "screen.room3_9", "invest.reference")]
         [TestCase(InvestigationLoader.Chapter, "안쪽", "", "invest.chapter")]
         [TestCase(InvestigationLoader.Chapter, "no_approach", "no_aproach", "invest.chapter")]
+        [TestCase(InvestigationLoader.Chapter, "demon_named,s_named", "demon_named,s_nobody", "invest.reference")]
+        [TestCase(InvestigationLoader.Chapter, "demon_named,s_named", "demon_named,", "invest.reference")]
         public void BrokenTable_IsRefusedWithItsReason(string table, string find, string replace, string code)
         {
             var report = new VnReport();
@@ -167,9 +193,13 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual("s_way_share", Scenes(CallAction.Approach, "share"));
             Assert.AreEqual("s_see_room8 s_see_room8b", Scenes(CallAction.FirstVisit, "room8"), "Converted by hand as well, but only once.");
             Assert.IsTrue(data.Calls.All(c => CallAction.IsActive(c.Action, c.Key)));
-            CollectionAssert.IsNotSubsetOf(new[] { "s_counter" }, data.Calls.Select(c => c.Scene));
-            CollectionAssert.IsNotSubsetOf(new[] { "s_win" }, data.Calls.Select(c => c.Scene));
-            Assert.IsFalse(CallAction.IsActive(CallAction.Progress, "defeat"));
+            Assert.AreEqual("s_counter", Scenes(CallAction.Contradiction, "note3"));
+            Assert.AreEqual("s_key_lie s_apology", Scenes(CallAction.Contradiction, "note6"));
+            Assert.AreEqual("s_later s_defeat", Scenes(CallAction.Progress, CallAction.Later) + " " + Scenes(CallAction.Progress, CallAction.Defeat));
+            // Rebuttals, and what comes with them, are for later steps.
+            foreach (var later in new[] { "s_win", "s_named" }) CollectionAssert.DoesNotContain(data.Calls.Select(c => c.Scene), later);
+            Assert.IsFalse(CallAction.IsActive(CallAction.Progress, "fail"));
+            Assert.IsFalse(CallAction.IsActive("반론승리", "r1"));
         }
 
         [TestCase("심문,note6,2,s_note6_shelf,seen:room3_2", "심문,note6,2,s_note6_shelf,has:note6", "seen('room3', 2)", "has('note6')")]
@@ -197,6 +227,71 @@ namespace Soulstake.Investigation.Tests
                 Assert.IsNull(InvestigationTestData.Load(report, InvestigationLoader.Cues, lines, ""));
                 Assert.IsTrue(report.Issues.Where(i => i.Severity == VnSeverity.Error).All(i => i.Code == "invest.cue"));
             }
+        }
+
+        // A direction that was entered as a line: only the approved, hidden line right beside the cue is its source.
+        [TestCase("s_talk_001", "s_talk_002", "approved", true)]
+        [TestCase("s_talk_003", "s_talk_002", "approved", true)]
+        [TestCase("s_talk_001", "s_talk_003", "approved", false)]
+        [TestCase("s_talk_001", "s_talk_002", "proposed", false)]
+        [TestCase("s_talk_001", "s_talk_after_001", "approved", false)]
+        public void CueFromAHiddenLine_NeedsThatLineBesideIt(string line, string hidden, string status, bool valid)
+        {
+            var report = new VnReport();
+            var content = InvestigationTestData.Content;
+            var files = content.Tables.ToDictionary(t => t.Name, t => t.File.text);
+            var strings = WithDirection(content.Scenes.Strings.text, hidden, out var direction);
+            const string cue = "s_talk_001,demon,[시점: 그늘지기 쪽으로 전환 후 대사 시작]";
+            const string order = "s_talk,1,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]";
+            StringAssert.Contains(cue, files[InvestigationLoader.Cues]);
+            StringAssert.Contains(order, files[InvestigationLoader.Directions]);
+            files[InvestigationLoader.Cues] = files[InvestigationLoader.Cues].Replace(cue, $"{line},demon,{direction}");
+            files[InvestigationLoader.Directions] = files[InvestigationLoader.Directions].Replace(order, "s_talk,1,stage,[효과음: 톱니바퀴가 맞물린다]");
+            var bytes = new System.Func<string, byte[]>(System.Text.Encoding.UTF8.GetBytes);
+            var scenario = VnScenarioLoader.Load(new VnSourceFiles
+            {
+                Scenario = content.Scenes.Scenario.bytes,
+                Strings = bytes(strings),
+                Characters = content.Scenes.Characters.bytes,
+                Overlay = bytes($"anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n{hidden},,,say,hide,,,,,,,{status}\n"),
+                SceneCollection = true
+            }, VnStagingMode.Approved, report);
+            Assert.IsNotNull(scenario, string.Join("\n", report.Issues));
+            var data = InvestigationLoader.Load(files.ToDictionary(f => f.Key, f => bytes(f.Value)), scenario, report);
+            Assert.AreEqual(valid, data != null, string.Join("\n", report.Issues));
+            if (valid) CollectionAssert.Contains(data.DemonViewLines, line);
+            else CollectionAssert.AreEqual(new[] { "invest.source" }, report.Issues.Where(i => i.Severity == VnSeverity.Error).Select(i => i.Code));
+            var hides = status == "approved";
+            Assert.AreEqual(hides && !valid ? 1 : 0, report.Issues.Count(i => i.Code == "invest.hidden"), "A hidden line without a cue may be a real one.");
+            StringAssert.DoesNotContain(direction, string.Join("\n", report.Issues));
+        }
+
+        [Test]
+        public void HiddenLineWithOtherWords_IsNoSourceAndIsReported([Values] bool directionInTheTable)
+        {
+            // As after a renumbered source: the row still hides something beside the cue, but it is a real line now.
+            var report = new VnReport();
+            var content = InvestigationTestData.Content;
+            var files = content.Tables.ToDictionary(t => t.Name, t => t.File.bytes);
+            var scenario = content.Scenes.Load(VnStagingMode.Approved, report);
+            scenario.FindGroup("s_talk", 2).Say.Suppressed = true;
+            if (!directionInTheTable)
+                files[InvestigationLoader.Directions] = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(files[InvestigationLoader.Directions])
+                    .Replace("s_talk,1,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]", "s_talk,1,stage,[효과음: 톱니바퀴가 맞물린다]"));
+            Assert.AreEqual(directionInTheTable, InvestigationLoader.Load(files, scenario, report) != null, string.Join("\n", report.Issues));
+            Assert.AreEqual("s_talk_002", report.Issues.Single(i => i.Code == "invest.hidden").Id);
+            Assert.AreEqual(directionInTheTable ? 0 : 1, report.Issues.Count(i => i.Code == "invest.source"));
+        }
+
+        /// <summary>Replaces one text with a direction.</summary>
+        private static string WithDirection(string strings, string id, out string direction)
+        {
+            direction = "그늘지기가 보인 다음에 말한다";
+            var lines = strings.Split('\n');
+            var at = System.Array.FindIndex(lines, l => l.StartsWith(id + ","));
+            Assert.GreaterOrEqual(at, 0);
+            lines[at] = $"{id},{direction}";
+            return string.Join("\n", lines);
         }
 
         [Test]
@@ -289,10 +384,14 @@ namespace Soulstake.Investigation.Tests
             }
         }
 
+        /// <summary>
+        /// Whole routes: every memo that can be had, solved near and far and in both orders, and a defeat. The expected
+        /// scenes, memos and incense come from the original tables, not from this code.
+        /// </summary>
         [Test]
-        public void LocalChapter_FollowsTheExpectedActions()
+        public void LocalChapter_FollowsTheExpectedActions([Values("", "_remote", "_reversed", "_defeat")] string route)
         {
-            const string file = "_private/investigation/chapter01/expected_actions.csv";
+            var file = $"_private/investigation/chapter01/expected_actions{route}.csv";
             var data = LocalChapter();
             if (!File.Exists(file)) Assert.Ignore("비공개 예상 행동이 없어 검사하지 않았습니다.");
             var session = new InvestigationSession(data, new InvestigationConfig());
@@ -300,21 +399,26 @@ namespace Soulstake.Investigation.Tests
             {
                 var row = line.Split(',');
                 IReadOnlyList<string> scenes = null;
+                var pair = row[1].Split('+');
                 var done = row[0] == "move" ? session.TryMove(row[1], out var move) && (scenes = move.Scenes) != null
+                    : row[0] == "contradict" ? session.TryContradict(pair[0], pair[1], out var verdict) && (scenes = verdict.Scenes) != null
                     : row[0] == "examine" ? session.TryExamine(row[1], out scenes)
                     : row[0] == "question" ? session.TryAsk(row[1], out scenes)
                     : session.TryTalk(row[1], (Approach)System.Enum.Parse(typeof(Approach), row[0], true), out scenes);
                 Assert.AreEqual(row[3] != "refused", done, line);
                 if (done)
                 {
-                    Assert.AreEqual(row[3], string.Join(" ", scenes), line);
-                    if (scenes.Count > 0)
+                    var played = new List<string>();
+                    do
                     {
+                        played.AddRange(scenes);
+                        if (scenes.Count == 0) continue;
                         session.BeginScenes(scenes, false);
                         session.EndScenes(scenes, false);
-                    }
+                    } while (row[0] == "move" && (scenes = session.NextAnswer()) != null);
+                    Assert.AreEqual(row[3], string.Join(" ", played), line);
                 }
-                Assert.AreEqual(row[2], session.State.Memos.Count.ToString(), line);
+                Assert.AreEqual((row[2], row[4], row[5]), (session.State.Memos.Count.ToString(), session.State.Incense.ToString(), session.State.Solved.Count.ToString()), line);
             }
         }
 

@@ -31,16 +31,161 @@ namespace Soulstake.Investigation.Tests
             }
             CollectionAssert.AreEqual(new[] { "s_board" }, State.Request.Scenes);
             Assert.IsFalse(_player.Vn.Backdrop, "The board shows behind its own introduction.");
-            PlayScene();
+            PlaySceneUpToItsEnd();
             Assert.AreEqual(InvestigationPhase.Returning, _player.Phase);
             Assert.IsFalse(_player.Vn.Shown);
+            Assert.IsFalse(State.DemonHasSpoken, "Not before the line is seen.");
             Skip(1);
+            Assert.AreEqual(1, _player.Look, "He is in view for his first line.");
+            Assert.AreEqual("처음 묻는구나.", Board.Bubble);
+            Assert.IsTrue(State.DemonHasSpoken);
+            Assert.IsFalse(Board.ActionsVisible);
+            Assert.IsFalse(_player.TryMove("room3"), "The board waits until the player looks down.");
             yield return null;
+            yield return null;
+            yield return Press(Key.Space);
+            Assert.IsNull(Board.Bubble);
+            Skip(1);
             Assert.IsTrue(_player.TakesInput);
-            Assert.AreEqual(0, _player.Look, "Back to the view from before the scene.");
+            Assert.AreEqual(0, _player.Look);
             CollectionAssert.AreEqual(new[] { "s_open", "s_board" }, State.PlayedScenes);
             Assert.IsTrue(Board.HudVisible);
             Assert.IsNull(_panel.Notice);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstLine_IsNeverRepeatedByAClick()
+        {
+            _panel.StartAt(InvestigationStart.Intro);
+            PlayScene();
+            Skip(1);
+            yield return null;
+            yield return null;
+            yield return Click(Board.Demon.position);
+            Assert.AreEqual("쪽지가 몇 장 없구나.", Board.Bubble);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstLine_IsNotLostWhenItCouldNotBeShown()
+        {
+            _panel.StartAt(InvestigationStart.Intro);
+            PlaySceneUpToItsEnd();
+            Assert.AreEqual(InvestigationPhase.Returning, _player.Phase);
+            _player.gameObject.SetActive(false);
+            yield return null;
+            _player.gameObject.SetActive(true);
+            yield return null;
+            Skip(1);
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            Assert.IsNull(Board.Bubble);
+            Assert.IsFalse(State.DemonHasSpoken);
+            yield return Press(Key.Space);
+            Skip(1);
+            yield return Click(Board.Demon.position);
+            Assert.AreEqual("처음 묻는구나.", Board.Bubble);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstLine_DoesNotFollowABrokenOpening()
+        {
+            _panel.StartAt(InvestigationStart.Intro);
+            while (!State.Request.Scenes.Contains("s_board"))
+            {
+                Runner.Advance();
+                Skip(0.1f);
+            }
+            _player.Vn.Cancel();
+            Skip(2);
+            Assert.AreEqual(InvestigationPhase.Closed, _player.Phase);
+            Assert.IsNull(Board.Bubble);
+            Assert.IsFalse(State.DemonHasSpoken);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator FirstVisit_ShowsThePlaceWithoutAnythingToClick([Values("room5", "room8")] string place)
+        {
+            // There is nothing to search in room8 at all.
+            _panel.StartWith(s => s.Detective = place == "room5" ? "room2" : "room12");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TryMove(place));
+            Assert.IsFalse(_player.Search.Visible);
+            Skip(1);
+            Assert.AreEqual(InvestigationPhase.Scene, _player.Phase);
+            Assert.AreEqual(InvestigationScreen.Board, _player.Screen);
+            Assert.IsTrue(_player.Search.Visible);
+            Assert.IsEmpty(_player.Search.Spots);
+            Assert.IsFalse(_player.Search.LeaveButton.gameObject.activeInHierarchy);
+            Assert.IsFalse(_player.Search.ScreenButton.gameObject.activeInHierarchy);
+            // Without a picture the name tells the place.
+            Assert.AreEqual(_player.Search.HasPicture ? null : _panel.Data.FindPlace(place).Name, _player.Search.Title);
+            PlayScene();
+            Assert.AreEqual(InvestigationPhase.Returning, _player.Phase);
+            Skip(0.05f);
+            Assert.IsFalse(_player.Search.Visible);
+            Assert.IsFalse(Board.HandMoving, "The hand comes after the picture is gone.");
+            Skip(1);
+            Assert.AreEqual(InvestigationScreen.Board, _player.Screen);
+            Assert.IsFalse(_player.Search.Visible);
+            yield return null;
+            yield return null;
+            // The search screen itself is as before.
+            if (place != "room5") yield break;
+            Assert.IsTrue(_player.TryOpenSearch());
+            Assert.IsNotEmpty(_player.Search.Spots);
+            Skip(0.05f);
+            Assert.IsTrue(_player.Search.LeaveButton.gameObject.activeInHierarchy);
+            Assert.AreEqual("온실", _player.Search.Title);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstVisit_StepsAsideWhileTheDemonIsInView()
+        {
+            _panel.Data.DemonViewLines.Add("s_see_room8b_002");
+            _panel.StartWith(s => s.Detective = "room12");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TryMove("room8"));
+            Skip(1);
+            Assert.IsTrue(_player.Search.Visible);
+            while (Runner.Group.Say.TextId != "s_see_room8b_002")
+            {
+                Runner.Advance();
+                Skip(0.05f);
+            }
+            Assert.IsTrue(_player.LookingUp);
+            Assert.IsFalse(_player.Search.Visible);
+            PlayScene();
+            Skip(1);
+            Assert.AreEqual(0, _player.Look);
+            Assert.IsFalse(_player.Search.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstVisit_ThatBrokeOff_ComesBeforeTheSpecialTalk()
+        {
+            _panel.StartWith(s =>
+            {
+                s.Visited.AddRange(new[] { "room3", "room5" });
+                s.Memos.Add("note4");
+            });
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_player.TryMove("room5"));
+            Skip(1);
+            CollectionAssert.AreEqual(new[] { "s_see_room5" }, State.Request.Scenes);
+            Assert.IsTrue(_player.Search.Visible);
+            while (State.Request.Scenes.Contains("s_see_room5"))
+            {
+                Runner.Advance();
+                Skip(0.1f);
+            }
+            CollectionAssert.AreEqual(new[] { "s_talk" }, State.Request.Scenes);
+            Assert.AreEqual(InvestigationPhase.Scene, _player.Phase);
+            Assert.IsFalse(_player.Search.Visible, "The talk belongs to the board.");
+            PlayScene();
+            CollectionAssert.IsSubsetOf(new[] { "s_see_room5", "s_talk" }, State.PlayedScenes);
         }
 
         [UnityTest]
@@ -378,8 +523,6 @@ namespace Soulstake.Investigation.Tests
         }
 
         /// <summary>Unity does not promise which component is disabled first.</summary>
-        public enum DisableOrder { InvestigationFirst, NovelFirst, WholeScreen }
-
         private void SetEnabled(DisableOrder order, bool value)
         {
             if (order == DisableOrder.WholeScreen)
@@ -475,6 +618,18 @@ namespace Soulstake.Investigation.Tests
             CollectionAssert.Contains(State.PlayedScenes, "s_see_room5", "The place he stands on has been visited.");
             CollectionAssert.DoesNotContain(State.PlayedScenes, "s_talk");
 
+            _panel.ToggleNameReveal();
+            CollectionAssert.Contains(State.PlayedScenes, "s_named");
+            yield return null;
+            yield return null;
+            yield return Press(Key.Space);
+            Skip(1);
+            State.DemonHasSpoken = false;
+            yield return Click(Board.Demon.position);
+            Assert.AreEqual("처음 물으시는군요.", Board.Bubble);
+            _panel.ToggleNameReveal();
+            CollectionAssert.DoesNotContain(State.PlayedScenes, "s_named");
+
             _panel.ShadowOnDetective();
             Skip(0.1f);
             Assert.IsTrue(Board.SamePlaceMarkVisible);
@@ -510,7 +665,11 @@ namespace Soulstake.Investigation.Tests
             _panel.StartAt(InvestigationStart.Intro);
             PlayScene();
             Skip(1);
+            Assert.IsNotNull(Board.Bubble, "The first line of the demon.");
             yield return null;
+            yield return null;
+            yield return Press(Key.Space);
+            Skip(1);
             while (State.Visited.Count < _panel.Data.Places.Count)
             {
                 var target = _panel.Data.Places.Where(p => !State.Visited.Contains(p.Id))

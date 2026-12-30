@@ -9,7 +9,10 @@ namespace Soulstake.Investigation
 {
     public enum NotebookTab { Memos, People, Overview }
 
-    /// <summary>The open notebook. The tab and the place filter are only a matter of the screen and are not saved.</summary>
+    /// <summary>
+    /// The open notebook, also where a claim and its proof are chosen. The tab, the place filter and the choice are
+    /// only a matter of the screen and are not saved.
+    /// </summary>
     public sealed class NotebookView : MonoBehaviour
     {
         private const int Columns = 4;
@@ -19,6 +22,13 @@ namespace Soulstake.Investigation
         [SerializeField] private InvestigationButton _overviewTab;
         [SerializeField] private InvestigationButton _close;
         [SerializeField] private InvestigationButton _filterTemplate;
+        [SerializeField] private InvestigationButton _contradict;
+        [Tooltip("In place of the tabs while a claim and its proof are chosen.")]
+        [SerializeField] private GameObject _choice;
+        [SerializeField] private TMP_Text _guide;
+        [SerializeField] private TMP_Text _incense;
+        [SerializeField] private InvestigationButton _submit;
+        [SerializeField] private InvestigationButton _giveUp;
         [SerializeField] private ScrollRect _scroll;
         [SerializeField] private NotebookCard _memoTemplate;
         [SerializeField] private NotebookCard _personTemplate;
@@ -38,13 +48,35 @@ namespace Soulstake.Investigation
         private readonly List<NotebookCard> _memos = new List<NotebookCard>();
         private readonly List<NotebookCard> _people = new List<NotebookCard>();
         private List<InvestigationPlace> _places = new List<InvestigationPlace>();
+        private List<InvestigationMemo> _shown = new List<InvestigationMemo>();
         private InvestigationSession _session;
 
         public event Action CloseClicked;
+        public event Action ContradictClicked;
+        public event Action SubmitClicked;
+        public event Action GiveUpClicked;
 
         public Func<bool> InputOpen { get; set; }
         public bool Visible => gameObject.activeSelf;
         public NotebookTab Tab { get; private set; }
+        /// <summary>A claim and its proof are being chosen.</summary>
+        public bool Choosing { get; private set; }
+        /// <summary>Memo ID, or null while none is chosen.</summary>
+        public string Claim { get; private set; }
+        /// <summary>Memo ID, or null while none is chosen. Never without a claim.</summary>
+        public string Proof { get; private set; }
+        public string Guide => _choice.activeInHierarchy ? _guide.text : null;
+        public string IncenseText => _choice.activeInHierarchy ? _incense.text : null;
+        public InvestigationButton ContradictButton => _contradict;
+        public InvestigationButton SubmitButton => _submit;
+        public InvestigationButton GiveUpButton => _giveUp;
+        /// <summary>Null when the memo is not shown.</summary>
+        public NotebookCard MemoCard(string memo)
+        {
+            var index = Tab == NotebookTab.Memos ? _shown.FindIndex(m => m.Id == memo) : -1;
+            return index < 0 ? null : _memos[index];
+        }
+
         /// <summary>Place ID, or null for all.</summary>
         public string Filter { get; private set; }
         public ScrollRect Scroll => _scroll;
@@ -66,14 +98,27 @@ namespace Soulstake.Investigation
         {
             foreach (NotebookTab tab in Enum.GetValues(typeof(NotebookTab))) TabButton(tab).Bind(Open, () => Show(tab, null));
             _close.Bind(Open, () => CloseClicked?.Invoke());
+            _contradict.Bind(Open, () => ContradictClicked?.Invoke());
+            _submit.Bind(Open, () => SubmitClicked?.Invoke());
+            _giveUp.Bind(Open, () => GiveUpClicked?.Invoke());
         }
 
         /// <param name="filter">Only the memos of this place. Null: all.</param>
         public void Open(InvestigationSession session, string filter)
         {
             _session = session;
+            Choosing = false;
             gameObject.SetActive(true);
             Show(NotebookTab.Memos, filter);
+        }
+
+        /// <summary>Every owned memo, to choose a claim and its proof from.</summary>
+        public void OpenChoice(InvestigationSession session)
+        {
+            _session = session;
+            Choosing = true;
+            gameObject.SetActive(true);
+            Show(NotebookTab.Memos, null);
         }
 
         public void Close() => gameObject.SetActive(false);
@@ -82,6 +127,7 @@ namespace Soulstake.Investigation
         {
             Tab = tab;
             Filter = filter;
+            Claim = Proof = null;
             var data = _session.Data;
             var state = _session.State;
             // The count never follows the filter.
@@ -90,12 +136,25 @@ namespace Soulstake.Investigation
             _overviewTab.Show(InvestigationText.OverviewTab, null, true, tab == NotebookTab.Overview);
             InvestigationButton.Row(new[] { _memosTab, _peopleTab, _overviewTab }, _columnX[0], 16, 8);
             _close.Show(InvestigationText.Close);
+            foreach (var button in new[] { _memosTab, _peopleTab, _overviewTab, _close }) button.gameObject.SetActive(!Choosing);
+            _contradict.gameObject.SetActive(!Choosing && tab == NotebookTab.Memos);
+            _contradict.Show(InvestigationText.Contradict);
+            _choice.SetActive(Choosing);
+            _giveUp.Show(InvestigationText.GiveUp);
             ShowFilters();
 
             var memos = tab == NotebookTab.Memos ? InvestigationRules.OwnedMemos(data, state, filter) : new List<InvestigationMemo>();
             var newest = InvestigationRules.NewestMemo(data, state);
             InvestigationButton.Fill(_memos, _memoTemplate, memos.Count);
-            var bottom = Layout(_memos, memos.Count, (card, i) => card.Show(InvestigationText.Describe(data, memos[i]), memos[i].Text, null, memos[i].Id == newest, _cardWidth));
+            _shown = memos;
+            var bottom = Layout(_memos, memos.Count, (card, i) =>
+            {
+                var id = memos[i].Id;
+                card.Bind(() => Choosing && Open(), () => Choose(id));
+                card.ShowSolved(state.Solved.Contains(id));
+                return card.Show(InvestigationText.Describe(data, memos[i]), memos[i].Text, null, id == newest, _cardWidth);
+            });
+            ShowChoice();
 
             var people = tab == NotebookTab.People ? data.People : new List<InvestigationPerson>();
             InvestigationButton.Fill(_people, _personTemplate, people.Count);
@@ -106,7 +165,7 @@ namespace Soulstake.Investigation
             _overviewText.gameObject.SetActive(tab == NotebookTab.Overview);
             _overviewText.text = InvestigationText.OverviewEmpty;
 
-            var top = tab == NotebookTab.Memos ? _memosTop : _peopleTop;
+            var top = tab == NotebookTab.Memos && !Choosing ? _memosTop : _peopleTop;
             var view = (RectTransform)_scroll.transform;
             // A little room above the first row, so nothing of it is cut off.
             view.anchoredPosition = new Vector2(0, -top + 8);
@@ -118,7 +177,7 @@ namespace Soulstake.Investigation
 
         private void ShowFilters()
         {
-            _places = Tab == NotebookTab.Memos ? _session.Data.Places.FindAll(p => InvestigationRules.OwnedMemos(_session.Data, _session.State, p.Id).Count > 0) : new List<InvestigationPlace>();
+            _places = Tab == NotebookTab.Memos && !Choosing ? _session.Data.Places.FindAll(p => InvestigationRules.OwnedMemos(_session.Data, _session.State, p.Id).Count > 0) : new List<InvestigationPlace>();
             InvestigationButton.Fill(_filters, _filterTemplate, _places.Count);
             for (var i = 0; i < _places.Count; i++)
             {
@@ -127,6 +186,32 @@ namespace Soulstake.Investigation
                 _filters[i].Show(_places[i].Name, null, true, id == Filter);
             }
             InvestigationButton.Row(_filters.Take(_places.Count), _columnX[0], 16, 8);
+        }
+
+        /// <summary>
+        /// The first is a claim, the second anything else. A click on a chosen memo takes it back, the claim together
+        /// with its proof, and a click on another one replaces the proof.
+        /// </summary>
+        private void Choose(string memo)
+        {
+            if (memo == Claim) Claim = Proof = null;
+            else if (memo == Proof) Proof = null;
+            else if (Claim != null) Proof = memo;
+            else if (InvestigationRules.CanAccuse(_session.Data, _session.State, memo)) Claim = memo;
+            ShowChoice();
+        }
+
+        /// <summary>Shows what is chosen without building the cards again, so the notebook stays where it was scrolled to.</summary>
+        private void ShowChoice()
+        {
+            for (var i = 0; i < _shown.Count; i++)
+            {
+                var id = _shown[i].Id;
+                _memos[i].ShowChoice(id == Claim || id == Proof, Choosing && Claim == null && !InvestigationRules.CanAccuse(_session.Data, _session.State, id));
+            }
+            _guide.text = Claim == null ? InvestigationText.PickClaim : Proof == null ? InvestigationText.PickProof : InvestigationText.ReadyToSubmit;
+            _incense.text = "남은 향 " + InvestigationText.Incense(_session.State.Incense);
+            _submit.Show(InvestigationText.Submit, null, Proof != null);
         }
 
         /// <summary>Rows of four, each as high as its highest card. Returns the lower edge of the last one.</summary>
@@ -139,7 +224,7 @@ namespace Soulstake.Investigation
                 for (var i = row; i < Mathf.Min(row + Columns, count); i++)
                 {
                     var needed = Mathf.Max(_minHeight, show(cards[i], i));
-                    cards[i].Rect.anchoredPosition = new Vector2(_columnX[i - row], -y);
+                    cards[i].PutAt(new Vector2(_columnX[i - row], -y));
                     cards[i].Rect.sizeDelta = new Vector2(_cardWidth, needed);
                     height = Mathf.Max(height, needed);
                 }

@@ -14,3 +14,5 @@ action,key,order,scene,all,any,source
 심문,note6,2,s_note6_shelf,seen:room3_2,,"() => ['s_note6', seen('room3', 2) && 's_note6_shelf']"
 대화,gardener +1,1,s_gardener1_bell,has:note3; !played:s_gardener1_bell,,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']
 대화,gardener +1,2,s_gardener1,,!has:note3; played:s_gardener1_bell,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']
+모순,note7,1,s_apology,has:note2,,"() => [has('note2') && 's_apology', 's_roof_lie']"
+모순,note7,2,s_roof_lie,,,"() => [has('note2') && 's_apology', 's_roof_lie']"

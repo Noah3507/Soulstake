@@ -30,6 +30,7 @@ namespace Soulstake.Investigation
         private InvestigationSession _session;
         private VnResourceCatalog _catalog;
         private InvestigationPlace _place;
+        private bool _scenery;
 
         public event Action<string> SpotClicked;
         public event Action LeaveClicked;
@@ -38,7 +39,8 @@ namespace Soulstake.Investigation
         public bool Visible => gameObject.activeSelf;
         /// <summary>IDs of the spots on this screen.</summary>
         public IEnumerable<string> Spots => _shown.Select(s => s.Id);
-        public string Title => _title.text;
+        /// <summary>Null when hidden.</summary>
+        public string Title => _title.gameObject.activeSelf ? _title.text : null;
         public bool HasPicture => _picture.sprite != null;
         public InvestigationButton ScreenButton => _screenButton;
         public InvestigationButton LeaveButton => _leaveButton;
@@ -54,12 +56,19 @@ namespace Soulstake.Investigation
         }
 
         /// <summary>Starts at the main screen of the place the detective stands on.</summary>
-        public void Open(InvestigationSession session, VnResourceCatalog catalog)
+        public void Open(InvestigationSession session, VnResourceCatalog catalog) => Open(session, catalog, false);
+
+        /// <summary>Only the picture of the place, behind the scenes of a first visit. Works where there is nothing to look at.</summary>
+        public void OpenScenery(InvestigationSession session, VnResourceCatalog catalog) => Open(session, catalog, true);
+
+        private void Open(InvestigationSession session, VnResourceCatalog catalog, bool scenery)
         {
+            _scenery = scenery;
             _session = session;
             _catalog = catalog;
             _place = session.Data.FindPlace(session.State.Detective);
             _screens = session.Data.Spots.Where(s => s.PlaceId == _place.Id).Select(s => s.Screen).Distinct().OrderBy(s => s != null).ToList();
+            if (_screens.Count == 0) _screens.Add(null);
             _screen = 0;
             Rebuild();
         }
@@ -81,7 +90,8 @@ namespace Soulstake.Investigation
 
         private void Rebuild()
         {
-            var several = _screens.Count > 1;
+            var several = _screens.Count > 1 && !_scenery;
+            _leaveButton.gameObject.SetActive(!_scenery);
             _title.text = several ? $"{_place.Name} · {NameOf(_screens[_screen])}" : _place.Name;
             _screenButton.gameObject.SetActive(several);
             if (several) _screenButton.Show(InvestigationText.ScreenButton(NameOf(_screens[(_screen + 1) % _screens.Count])));
@@ -90,9 +100,11 @@ namespace Soulstake.Investigation
             var id = "search_" + _place.Id + (_screen > 0 ? "_" + (_screen + 1) : "");
             _picture.sprite = _catalog != null ? _catalog.Find(VnResourceKind.Background, id)?.Sprite : null;
             _picture.enabled = HasPicture;
+            // Without a picture the name is all that tells the place.
+            _title.gameObject.SetActive(!_scenery || !HasPicture);
 
             // Small ones last, so a large one never covers them.
-            _shown = _session.Data.Spots.Where(s => s.PlaceId == _place.Id && s.Screen == _screens[_screen]).OrderByDescending(s => s.Width * s.Height).ToList();
+            _shown = _session.Data.Spots.Where(s => !_scenery && s.PlaceId == _place.Id && s.Screen == _screens[_screen]).OrderByDescending(s => s.Width * s.Height).ToList();
             InvestigationButton.Fill(_spots, _spotTemplate, _shown.Count);
             var scale = _area.rect.size / _settings.SearchSize;
             for (var i = 0; i < _shown.Count; i++)

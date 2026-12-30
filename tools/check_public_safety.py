@@ -7,6 +7,9 @@
   python tools/check_public_safety.py --text FILE          a PR body or report before posting it
   python tools/check_public_safety.py --install-hook       run the staged check on every commit
 
+Limits: only the tables and planning documents are compared. A sentence that exists nowhere but in the web prototype
+(an .html file) is not found, so nobody may copy text from it into public files.
+
 Findings name the file and the kind of problem, never the private text itself.
 Exit codes: 0 pass, 1 problem found, 2 the check could not run.
 """
@@ -57,13 +60,13 @@ INVESTIGATION = {
     "String": ({"id", "ko"}, {"id": "name", "ko": "text"}),
     "Character": ({"id"}, {"id": "name"}),
     "장면표": ({"scene"}, {"scene": "name"}),
-    "호출표": ({"행동", "키"}, {}),
+    "호출표": ({"행동", "키", "장면 순서 및 조건식"}, {}),
     "연출표": ({"scene", "연출 지시"}, {"연출 지시": "text"}),
     "장소": ({"장소 ID", "장소", "인접 칸"}, {"장소": "name"}),
     "인물": ({"인물 키", "표시 이름", "성격"}, {"인물 키": "name", "표시 이름": "name", "성격": "text"}),
     "조사점": ({"장소", "번호", "대상", "메모"}, {"대상": "text"}),
     "메모": ({"ID", "내용", "필요 메모", "선행 모순"}, {"내용": "text"}),
-    "모순": ({"주장", "반증"}, {}),
+    "모순": ({"주장", "반증", "장면 장소", "반박 후 장면"}, {}),
     "반론": ({"반론 ID", "대상", "발언", "제출 메모"}, {"발언": "text"}),
     "악령 대사": ({"이름 공개 전", "이름 공개 후"}, {"이름 공개 전": "text", "이름 공개 후": "text"}),
     "규칙": ({"키", "값"}, {}),
@@ -223,14 +226,23 @@ def without_interface_text(name, text):
 
 def secret_pairs(chapters):
     """
-    (answers, roads, unlocks): sets of ID pairs that give away a solution, the map, or how something is unlocked
-    when they appear together. A spot is written place_number.
+    (answers, roads, unlocks, reactions): sets of ID pairs that give away a solution, the map, how something is
+    unlocked, or where and with which other claim a solved claim is answered, when they appear together.
+    A spot is written place_number.
     """
-    answers, roads, unlocks = set(), set(), set()
+    answers, roads, unlocks, reactions = set(), set(), set(), set()
     ids = lambda cell: re.findall(r"[A-Za-z]+\d+|[a-z]{3,}", cell or "")
     for tables in chapters.values():
         for row in tables["모순"]:
             answers.add(frozenset((row["주장"], row["반증"])))
+            reactions |= {frozenset((row["주장"], place)) for place in ids(row["장면 장소"])}
+        # Claims that mention the same scene, in either table and even inside a condition only.
+        claims = {}
+        for claim, cell in ([(row["주장"], row["반박 후 장면"]) for row in tables["모순"]]
+                            + [(row["키"], row["장면 순서 및 조건식"]) for row in tables["호출표"] if row["행동"] == "모순"]):
+            for scene in re.findall(r"[A-Za-z0-9]+_\w+", cell or "", re.A):
+                claims.setdefault(scene, set()).add(claim)
+        reactions |= {frozenset((a, b)) for together in claims.values() for a in together for b in together}
         for row in tables["반론"]:
             memos = ids(row["제출 메모"])
             answers |= {frozenset((key, m)) for m in memos for key in [row["반론 ID"], *ids(row["대상"]), *memos]}
@@ -240,7 +252,7 @@ def secret_pairs(chapters):
             unlocks |= {frozenset((row["ID"], other)) for other in ids(row["필요 메모"]) + ids(row["선행 모순"])}
         for row in tables["조사점"]:
             unlocks |= {frozenset((row["장소"] + "_" + row["번호"], memo)) for memo in ids(row["메모"])}
-    return tuple({p for p in pairs if len(p) == 2} for pairs in (answers, roads, unlocks))
+    return tuple({p for p in pairs if len(p) == 2} for pairs in (answers, roads, unlocks, reactions))
 
 
 class PrivateFiles:
@@ -308,7 +320,7 @@ class Checker:
         # Plain IDs are looked up among the words of a file. Everything else is searched for.
         self.ids = {w for w in words if re.fullmatch(r"\w+", w, re.A)}
         self.matchers = [matcher(w) for w in words - self.ids]
-        self.answers, self.roads, self.unlocks = secret_pairs(self.chapters)
+        self.answers, self.roads, self.unlocks, self.reactions = secret_pairs(self.chapters)
         self.files = PrivateFiles(root)
         self.guids = self.local_guids()
         self.personal = [os.path.abspath(root).replace("\\", "/").lower()]
@@ -384,6 +396,8 @@ class Checker:
             self.add(name, "실제 추리 정답 조합")
         if self.count_pairs(text, self.unlocks):
             self.add(name, "실제 해금 조건 또는 메모 획득처")
+        if self.count_pairs(text, self.reactions):
+            self.add(name, "실제 모순의 반응 장소 또는 장면을 공유하는 주장")
         if self.count_pairs(text, self.roads) >= ROADS_IN_A_MAP:
             self.add(name, "실제 장소 연결 구조")
         if any(g in self.guids for g in re.findall(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", text)):

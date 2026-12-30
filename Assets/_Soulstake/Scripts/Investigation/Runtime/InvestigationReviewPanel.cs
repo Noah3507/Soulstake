@@ -161,8 +161,26 @@ namespace Soulstake.Investigation
         public void FillFavor() => StartWith(s =>
             s.Favor = Data.People.Where(p => p.HasFavor).Select(p => new PersonFavor { Person = p.Id, Value = Data.MaxFavor }).ToList());
 
-        /// <summary>As if every contradiction a testimony waits for had been shown. Gives no memo.</summary>
-        public void SolveClaims() => StartWith(s => s.Solved = Data.Memos.SelectMany(m => m.NeedsSolved).Distinct().ToList());
+        /// <summary>As if every contradiction a testimony waits for had been solved and answered. Gives no memo.</summary>
+        public void SolveClaims() => StartWith(s =>
+        {
+            Solve(s);
+            foreach (var claim in s.Solved)
+                s.PlayedScenes.AddRange(InvestigationRules.Answer(Data, s, claim, Array.Empty<string>()));
+        });
+
+        /// <summary>The same, but the answers still wait at their places.</summary>
+        public void SolveClaimsUnanswered() => StartWith(s =>
+        {
+            Solve(s);
+            var answers = Data.Calls.Where(c => c.Action == CallAction.Contradiction).Select(c => c.Scene).ToList();
+            s.PlayedScenes.RemoveAll(answers.Contains);
+        });
+
+        private void Solve(InvestigationState state) => state.Solved = Data.Memos.SelectMany(m => m.NeedsSolved).Distinct().ToList();
+
+        /// <summary>One more mistake and the game is lost.</summary>
+        public void NearlyDefeated() => StartWith(s => s.Incense = 1);
 
         /// <summary>As if every spot had been looked at, for scenes that depend on it. Gives no memo.</summary>
         public void ExamineEverything() => StartWith(s => s.Examined = Data.Spots.Select(p => p.Id).ToList());
@@ -172,6 +190,12 @@ namespace Soulstake.Investigation
         {
             var rules = _player.Settings.Rules;
             s.Incense = s.Incense > rules.HalfIncense ? rules.HalfIncense : s.Incense > rules.LowIncense ? rules.LowIncense : Data.MaxIncense;
+        });
+
+        /// <summary>As if the demon had been given a name, or not yet, for the way he speaks.</summary>
+        public void ToggleNameReveal() => StartWith(s =>
+        {
+            if (!s.PlayedScenes.Remove(Data.RevealScene)) s.PlayedScenes.Add(Data.RevealScene);
         });
 
         private IEnumerable<CallCondition> TalkConditions() =>
@@ -205,8 +229,11 @@ namespace Soulstake.Investigation
                 AddButton("특별 대화의 메모: 받기", GiveTalkMemos);
                 AddButton("호감도 가득 채우기", FillFavor);
                 AddButton("선행 모순 모두 해결한 상태로", SolveClaims);
+                AddButton("선행 모순 해결, 예약 대화는 남긴 상태로", SolveClaimsUnanswered);
                 AddButton("조사 기록 모두 채우기 (메모 제외)", ExamineEverything);
                 AddButton("향 바꾸기 (가득, 절반, 부족)", ChangeIncense);
+                AddButton("향을 반 마디만 남기기", NearlyDefeated);
+                if (Data.RevealScene != null) AddButton("악령의 이름 공개 전/후 바꾸기", ToggleNameReveal);
             }
 
             var text = new StringBuilder();
@@ -261,15 +288,19 @@ namespace Soulstake.Investigation
                         $"\n마지막 그림자 규칙: {(move == null ? "-" : RuleName(move.Value.Shadow))}" +
                         $"\n방문 {state.Visited.Count}곳: {string.Join(", ", state.Visited)}" +
                         $"\n메모 {state.Memos.Count}장, 향 {state.Incense}/{Data.MaxIncense} (반 마디)" +
-                        $"\n조사 {state.Examined.Count}/{Data.Spots.Count}곳, 해결한 모순 {state.Solved.Count}개" +
+                        $"\n조사 {state.Examined.Count}/{Data.Spots.Count}곳, 해결한 모순 {state.Solved.Count}개, 남은 예약 대화 {session.WaitingAnswers.Count}건" +
+                        $"\n마지막 모순 판정: {VerdictName(session.LastVerdict)}" +
                         $"\n호감도 {string.Join(", ", state.Favor.Select(f => f.Person + " " + f.Value))}" +
-                        $"\n끝난 장면 {state.PlayedScenes.Count}개" +
+                        $"\n끝난 장면 {state.PlayedScenes.Count}개, 악령의 이름 {(InvestigationRules.NameRevealed(Data, state) ? "공개 후" : "공개 전")}" +
                         $"\n진행 {_player.Phase}, 화면 {_player.Screen}, 시점 {(_player.LookMoving ? "전환 중" : _player.LookingUp ? "악령" : "판")}, 입력 {(_player.TakesInput ? "받음" : "막음")}";
                 var group = _player.Vn.Runner.Group;
                 if (_player.Phase == InvestigationPhase.Scene && group != null) text += $"\n장면 {group.Scene.Id} / 순번 {group.Step}";
             }
             if (_status.text != text) _status.text = text;
         }
+
+        private static string VerdictName(VerdictResult? verdict) =>
+            verdict == null ? "-" : $"{verdict.Value.Claim} {(verdict.Value.Correct ? "간파" : "오답")}, 향 {verdict.Value.IncenseBefore} → {verdict.Value.IncenseAfter}";
 
         private static string RuleName(ShadowMove move) =>
             move == ShadowMove.Rested ? "같은 칸이었으므로 쉼" : move == ShadowMove.Met ? "탐정이 그림자 칸으로 들어옴" : "최단 경로로 한 칸";

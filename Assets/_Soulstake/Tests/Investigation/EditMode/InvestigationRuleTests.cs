@@ -128,7 +128,7 @@ namespace Soulstake.Investigation.Tests
         [Test]
         public void SpecialTalk_ChecksEveryConditionGroup()
         {
-            string At3(params string[] memos) => string.Join(" ", Move(New(s => { s.Visited.AddRange(new[] { "room5", "room8" }); s.Memos.AddRange(memos); }), "room3").Scenes);
+            string At3(params string[] memos) => string.Join(" ", Move(New(s => { s.Visited.AddRange(new[] { "room3", "room5" }); s.Memos.AddRange(memos); }), "room3").Scenes);
             Assert.AreEqual("", At3());
             Assert.AreEqual("", At3("note2"));
             Assert.AreEqual("s_talk", At3("note4"));
@@ -137,7 +137,7 @@ namespace Soulstake.Investigation.Tests
         }
 
         [Test]
-        public void SpecialTalk_WaitsForTheFirstVisitUnlessConfigured()
+        public void SpecialTalk_WaitsForAPlaceVisitedBefore()
         {
             void Ready(InvestigationState s)
             {
@@ -149,7 +149,26 @@ namespace Soulstake.Investigation.Tests
             Finish(session, session.LastMove.Value);
             CollectionAssert.AreEqual(new[] { "s_talk", "s_talk_after" }, Move(session, "room2").Scenes);
 
-            // A first visit that cannot play does not hold the talk up.
+            // Also where the first visit has nothing to play.
+            var plain = New(s =>
+            {
+                Ready(s);
+                s.Visited[1] = "room8";
+            });
+            Assert.IsEmpty(Move(plain, "room3").Scenes);
+            CollectionAssert.AreEqual(new[] { "s_talk", "s_talk_after" }, Move(plain, "room2").Scenes);
+
+            // The rest of a first visit that was cancelled comes first, and holds nothing up either.
+            var cancelled = New(Ready);
+            cancelled.BeginScenes(Move(cancelled, "room5").Scenes, false);
+            cancelled.EndScenes(new string[0], false);
+            cancelled.State.Detective = "room2";
+            var again = Move(cancelled, "room5");
+            CollectionAssert.AreEqual(new[] { "s_see_room5" }, again.VisitScenes);
+            CollectionAssert.AreEqual(new[] { "s_talk", "s_talk_after" }, again.TalkScenes);
+            CollectionAssert.AreEqual(new[] { "s_see_room5", "s_talk", "s_talk_after" }, again.Scenes);
+
+            // Nor does one that cannot play.
             var broken = New(Ready);
             broken.BeginScenes(Move(broken, "room5").Scenes, false);
             broken.EndScenes(new string[0], true);
@@ -157,9 +176,6 @@ namespace Soulstake.Investigation.Tests
             Move(broken, "room2");
             broken.State.PlayedScenes.Remove("s_talk");
             CollectionAssert.AreEqual(new[] { "s_talk", "s_talk_after" }, Move(broken, "room5").Scenes);
-
-            var both = New(Ready, new InvestigationConfig { TalkWaitsForFirstVisit = false });
-            CollectionAssert.AreEqual(new[] { "s_see_room5", "s_talk", "s_talk_after" }, Move(both, "room5").Scenes);
         }
 
         [Test]
@@ -183,12 +199,65 @@ namespace Soulstake.Investigation.Tests
         public void DemonLines_FirstThenByUrgencyThenAround()
         {
             var session = New(s => { s.Detective = "room8"; s.Incense = 5; });
-            string Next() => session.NextDemonLine().Text;
+            string Next() => session.NextDemonLine();
             Assert.AreEqual("처음 묻는구나.", Next());
-            var expected = new[] { "향이 반쯤 남았다.", "책 냄새가 난다.", "쪽지가 몇 장 없구나.", "발밑을 보아라.", "바람이 분다." };
+            var expected = new[] { "향이 반쯤 남았다.", "그림자가 네 곁에 있다.", "책 냄새가 난다.", "쪽지가 몇 장 없구나.", "발밑을 보아라.", "바람이 분다." };
             foreach (var line in expected.Concat(expected)) Assert.AreEqual(line, Next());
             session.State.Incense = 2;
             Assert.AreEqual("향이 거의 다 탔다.", Next(), "A new situation starts from the top.");
+        }
+
+        [TestCase("room2", "room10", false)]
+        [TestCase("room2", "room8", false)]
+        [TestCase("room2", "room5", true)]
+        [TestCase("room5", "room2", true)]
+        [TestCase("room2", "room2", true)]
+        public void DemonLines_NearMeansHereOrNextDoor(string detective, string shadow, bool near)
+        {
+            var session = New(s => { s.Detective = detective; s.Shadow = shadow; });
+            Assert.AreEqual(near, InvestigationRules.DemonLines(session.Data, session.State, session.Config).Exists(l => l.Key == "near"));
+            session.Data.DemonLines.RemoveAll(l => l.Key == "near");
+            Assert.AreEqual("few", InvestigationRules.DemonLines(session.Data, session.State, session.Config)[0].Key, "A key without lines is passed over.");
+        }
+
+        [Test]
+        public void LinePriority_IsTheSameInTheSettingsAndTheDefaults()
+        {
+            var settings = UnityEditor.AssetDatabase.LoadAssetAtPath<InvestigationSettings>("Assets/_Soulstake/Data/Investigation/InvestigationSettings.asset");
+            CollectionAssert.AreEqual(new[] { "verdict", "incense", "near", "place", "memos", "any" }, new InvestigationConfig().LinePriority);
+            Assert.AreEqual(JsonUtility.ToJson(new InvestigationConfig()), JsonUtility.ToJson(settings.Rules));
+        }
+
+        [Test]
+        public void DemonSpeaksPolitely_OnceTheSceneOfHisNameHasEnded()
+        {
+            var session = New();
+            Assert.AreEqual("처음 묻는구나.", session.NextDemonLine());
+            session.BeginScenes(new[] { "s_named" }, false);
+            session.SetScenePosition(0, 1);
+            session.EndScenes(new string[0], false);
+            Assert.AreEqual("쪽지가 몇 장 없구나.", session.NextDemonLine(), "Broken off: no name yet.");
+            session.BeginScenes(new[] { "s_named" }, false);
+            session.EndScenes(new[] { "s_named" }, false);
+            Assert.AreEqual("발밑을 보세요.", session.NextDemonLine());
+            Assert.AreEqual("처음 물으시는군요.", New(s => s.PlayedScenes.Add("s_named")).NextDemonLine());
+            session.Data.RevealScene = null;
+            Assert.AreEqual("바람이 분다.", session.NextDemonLine(), "A chapter without that scene.");
+        }
+
+        [Test]
+        public void FirstLine_WaitsUntilItIsSaid()
+        {
+            var session = New();
+            Assert.IsTrue(session.FirstLineWaits);
+            Assert.IsFalse(session.State.DemonHasSpoken, "Asking alone changes nothing.");
+            Assert.AreEqual("처음 묻는구나.", session.SayFirstLine());
+            Assert.IsFalse(session.FirstLineWaits);
+            Assert.AreEqual("쪽지가 몇 장 없구나.", session.NextDemonLine());
+            var silent = New();
+            silent.Data.DemonLines.RemoveAll(l => l.Key == "first");
+            Assert.IsFalse(silent.FirstLineWaits);
+            Assert.AreEqual("쪽지가 몇 장 없구나.", silent.NextDemonLine());
         }
 
         [TestCase(8, 7, "few")]

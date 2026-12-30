@@ -87,14 +87,16 @@ class PublicSafetyTest(unittest.TestCase):
             "String": "id,ko\nz_hall_001,등대에는 아무도 없었어요. 문은 열려 있었고요.\nname_kim,달래\nz_hall_002,네.\n",
             "Character": "id,name_string_id\ndallae,name_kim\n",
             "장면표": "scene,순번 수\nz_hall,1\n",
-            "호출표": "행동,키,장면 순서 및 조건식\n첫방문,Q1,z_hall\n",
+            "호출표": "행동,키,장면 순서 및 조건식\n첫방문,Q1,z_hall\n모순,N11,\"() => [has('N1') && 'z_quay', 'z_rope']\"\n"
+                      "대화,N15,z_quay\n",
             "연출표": "scene,다음 순번,종류,연출 지시\nz_hall,1,stage,[효과음: 파도가 세게 친다]\n",
             "장소": "장소 ID,장소,인접 칸\nQ1,붉은 등대,\"Q2, Q3\"\nQ2,배 창고,\"Q1, Q3\"\nQ3,시장,\"Q1, Q2\"\n",
             "인물": "인물 키,표시 이름,성격\ndallae,달래,거짓말을 하면 귀가 빨개진다\n",
             "조사점": "장소,번호,대상,메모\nQ1,0,부서진 유리 등롱,N7\nQ1,4,마른 그물,\n",
             "메모": "ID,내용,필요 메모,선행 모순\nN1,그날 밤 등대에 불이 꺼져 있었다.,,\nN2,등대지기의 장갑,,\n"
                     "N5,젖은 밧줄 한 묶음,\"N8, N9\",\nN6,부두에서 들은 고함,,N1\n",
-            "모순": "주장,반증\nN1,N2\n",
+            "모순": "주장,반증,장면 장소,반박 후 장면\nN1,N2,즉시,z_hall\nN11,N12,Q3,z_quay\n"
+                    "N13,N14,Q2,\"() => ['z_boat', !told('z_rope') && 'z_net']\"\n",
             "반론": "반론 ID,대상,발언,제출 메모\nT1,dallae,증거가 있다면 보여 주시죠.,N3 / N4\n",
             "악령 대사": "발생 키,이름 공개 전,이름 공개 후\nany,서두를 것 없다.,서두르실 것 없습니다.\n",
             "규칙": "키,값\nsegments,5\n",
@@ -128,6 +130,25 @@ class PublicSafetyTest(unittest.TestCase):
         self.git("add", "a.md")
         code, out = self.run_check()
         self.assertEqual(0, code, out)
+
+    def test_contradiction_reactions(self):
+        self.add_chapter()
+        found = "반응 장소 또는 장면을 공유하는 주장"
+        for text in ("모순,N11,1,s_new,,\n장소 Q3", "N11의 반응은 Q3에서", "| Q2 | N13 |", 'React("N13", "Q2")',
+                     "N11과 N13은 순서에 따라 장면이 달라진다", "{ claim: N13 }, { claim: N11 }"):
+            self.assert_found("a.md", text, found)
+        self.assert_found("a.cs", 'new[] { "N12", "N11" }', "정답 조합")
+        self.assert_found("a.cs", 'new[] { "N13", "N14" }', "정답 조합")
+        # Another place, a claim without a place, a claim of its own, and a call of another action.
+        self.write("a.md", ("\n" + "가" * 200 + "\n").join(("N11 Q1, N1, N15", "N13 Q3, N1, N15", "N1 Q3")))
+        self.git("add", "a.md")
+        code, out = self.run_check()
+        self.assertEqual(0, code, out)
+
+    def test_contradiction_table_without_its_columns_is_never_a_pass(self):
+        folder = self.add_chapter()
+        self.write(folder + "모순.csv", "주장,반증\nN1,N2\n")
+        self.assertEqual(2, self.run_check()[0])
 
     def test_interface_text_is_allowed_in_one_constant_only(self):
         self.add_chapter()
