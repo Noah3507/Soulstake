@@ -646,6 +646,7 @@ namespace Soulstake.Investigation
 
                 var applied = new HashSet<CsvRow>();
                 var texts = new HashSet<string>();
+                var explained = new HashSet<VnCommand>();
                 foreach (var row in _tables[Cues].Rows)
                 {
                     if (!Unique(texts, Cues, row, row["text"])) continue;
@@ -657,7 +658,10 @@ namespace Soulstake.Investigation
                         continue;
                     }
                     var match = directions.Where(d => d.group == lines[0] && d.row["연출 지시"] == row["source"]).ToList();
-                    if (match.Count == 0) Error("invest.source", Cues, row, "원본 연출표의 문구나 순번이 바뀌었습니다. 이 행을 다시 확인하세요.", row["text"]);
+                    var beside = HiddenBeside(lines[0]).Where(c => _scenario.Strings[c.TextId] == row["source"]).ToList();
+                    if (match.Count == 0 && beside.Count == 0)
+                        Error("invest.source", Cues, row, "원본 연출표나 옆 순번의 숨긴 대사에 같은 문구가 없습니다. 원본이 바뀌었는지 이 행을 다시 확인하세요.", row["text"]);
+                    explained.UnionWith(beside);
                     applied.UnionWith(match.Select(m => m.row));
                     Data.DemonViewLines.Add(row["text"]);
                 }
@@ -666,8 +670,23 @@ namespace Soulstake.Investigation
                     if (!applied.Contains(row) && row["연출 지시"].Contains(ViewDirection) && Data.Calls.Exists(c => c.Scene == row["scene"])
                         && !(group?.Say != null && texts.Contains(group.Say.TextId)))
                         Error("invest.cue", Directions, row, "시점 전환 지시가 변환표에 없습니다.", row["scene"]);
+                // After the source is renumbered, an old staging row could hide a real line without anyone noticing.
+                foreach (var hidden in _scenario.AllGroups.SelectMany(g => g.Commands).Where(c => c.Suppressed && !explained.Contains(c)))
+                    _report.Add(VnSeverity.Warning, "invest.hidden", hidden.File, hidden.Row, "숨긴 대사가 시점 전환의 근거로 쓰이지 않습니다. 실제 대사를 숨기지 않았는지 확인하세요.", id: hidden.TextId);
                 Data.PendingDirections = directions.Count - applied.Count;
                 _report.Add(VnSeverity.Info, "invest.directions", Directions, 0, $"아직 적용하지 않은 연출 {Data.PendingDirections}건 (전체 {directions.Count}건)");
+            }
+
+            /// <summary>
+            /// Lines right before and after that approved staging data hides. A direction may have been entered as a line
+            /// of its own next to the one it is about, and then that line is the source of the cue.
+            /// </summary>
+            private static IEnumerable<VnCommand> HiddenBeside(VnGroup group)
+            {
+                var groups = group.Scene.Groups;
+                var at = groups.IndexOf(group);
+                return new[] { at - 1, at + 1 }.Where(i => i >= 0 && i < groups.Count).SelectMany(i => groups[i].Commands)
+                    .Where(c => c.Suppressed);
             }
         }
     }

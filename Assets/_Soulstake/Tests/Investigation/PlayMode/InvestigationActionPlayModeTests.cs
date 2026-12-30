@@ -624,7 +624,146 @@ namespace Soulstake.Investigation.Tests
             CollectionAssert.DoesNotContain(State.Memos, "note4", "Records only.");
         }
 
+        // ---- A direction that was entered as a line ----
+
+        private const string HiddenLine = "s_bell_order_003", CueLine = "s_bell_order_002";
+
+        /// <summary>The sample with one more scene, in which a line is really the direction for the one before it.</summary>
+        private static InvestigationContent ContentWithHiddenDirection()
+        {
+            const string direction = "그늘지기가 보인 다음에 말한다";
+            var content = Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<InvestigationContent>(SamplePath));
+            var scenes = content.Scenes = Object.Instantiate(content.Scenes);
+            scenes.Scenario = new TextAsset(scenes.Scenario.text
+                + "s_bell_order,1,say,,,,bona,s_bell_order_001,0,\ns_bell_order,2,say,,,,keeper,s_bell_order_002,0,\n"
+                + "s_bell_order,3,say,,,,nar,s_bell_order_003,0,\ns_bell_order,4,say,,,,aru,s_bell_order_004,0,속마음\n");
+            scenes.Strings = new TextAsset(scenes.Strings.text
+                + $"s_bell_order_001,줄은 제가 감았어요.\ns_bell_order_002,풀지 마라.\ns_bell_order_003,{direction}\ns_bell_order_004,매듭이 단단하다.\n");
+            scenes.Overlay = new TextAsset("anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n"
+                + HiddenLine + ",,,say,hide,,,,,,,approved\n");
+            void Change(string table, System.Func<string, string> change)
+            {
+                var at = content.Tables.FindIndex(t => t.Name == table);
+                var before = content.Tables[at].File.text;
+                var after = change(before);
+                Assert.AreNotEqual(before, after, "The sample changed: update the test.");
+                content.Tables[at] = new InvestigationContent.Table { Name = table, File = new TextAsset(after) };
+            }
+            var row = scenes.Scenario.text.Split('\n').ToList().FindIndex(l => l.StartsWith("s_bell_order,1,")) + 1;
+            Change(InvestigationLoader.SceneTable, t => t + $"s_bell_order,종 조사,{row},4\n");
+            Change(InvestigationLoader.CallTable, t => t.Replace("room10_2,s_bell", "room10_2,s_bell_order"));
+            Change(InvestigationLoader.Spots, t => t.Replace(",s_bell", ",s_bell_order"));
+            Change(InvestigationLoader.Cues, t => t + $"{CueLine},demon,{direction}\n");
+            return content;
+        }
+
+        /// <summary>
+        /// Plays the running scene and notes every line that is really on screen, with the view it is shown in.
+        /// Also checks that each input leads to a line at once or to a turn of the head, never to an empty box.
+        /// </summary>
+        private List<(string line, bool demon)> WatchScene(string stopAt = null)
+        {
+            var shown = new List<(string, bool)>();
+            for (var i = 0; _player.Phase == InvestigationPhase.Scene; i++)
+            {
+                Assert.Less(i, 20000, "The scene never ends.");
+                var dialogue = Runner.State.Dialogue;
+                if (dialogue.Visible)
+                {
+                    Assert.IsFalse(_player.LookMoving, dialogue.TextId);
+                    Assert.AreEqual(dialogue.TextId, Runner.Group.Say?.TextId, "A line stays on screen in a step without one.");
+                    if (shown.Count == 0 || shown[shown.Count - 1].Item1 != dialogue.TextId) shown.Add((dialogue.TextId, _player.Look == 1));
+                    Assert.AreEqual(shown[shown.Count - 1].Item2 ? 1 : 0, _player.Look, dialogue.TextId);
+                    if (dialogue.TextId == stopAt) return shown;
+                }
+                else Assert.IsTrue(_player.LookMoving || Board.Dim.enabled || Runner.EffectsRunning, "Nothing to wait for, but no line.");
+                Runner.Advance();
+                // The view first, so a finished turn starts the line in the same step.
+                _player.Step(0.02f);
+                _player.Vn.Step(0.02f);
+            }
+            return shown;
+        }
+
+        [UnityTest]
+        public IEnumerator HiddenDirection_TurnsToTheDemonBeforeItsLineAndIsNeverShown()
+        {
+            _panel.Open(ContentWithHiddenDirection());
+            Assert.IsNotNull(_panel.Data, string.Join("\n", _panel.Report.Issues));
+            yield return StartAt("room10");
+            yield return Click(Actions.SearchButton);
+            Assert.IsTrue(_player.TryExamine("room10_2"));
+            CollectionAssert.AreEqual(new[] { ("s_bell_order_001", false), (CueLine, true), ("s_bell_order_004", true) }, WatchScene());
+            CollectionAssert.Contains(State.PlayedScenes, "s_bell_order");
+            Skip(1);
+            Assert.AreEqual(0, _player.Look);
+            Assert.AreEqual(InvestigationScreen.Search, _player.Screen);
+            Assert.IsTrue(Search.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator HiddenDirection_InterruptedAnywhere_StartsOverTheSameWay([Values(CueLine, "s_bell_order_004")] string at, [Values] DisableOrder order)
+        {
+            _panel.Open(ContentWithHiddenDirection());
+            yield return StartAt("room10");
+            Assert.IsTrue(_player.TryOpenSearch() && _player.TryExamine("room10_2"));
+            WatchScene(at);
+            Assert.IsTrue(_player.LookingUp);
+            yield return DisableAndEnable(order);
+            Skip(1);
+            Assert.AreEqual(0, _player.Look);
+            Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+            CollectionAssert.DoesNotContain(State.PlayedScenes, "s_bell_order");
+            yield return null;
+            yield return null;
+            if (!Search.Visible) Assert.IsTrue(_player.TryOpenSearch());
+            yield return null;
+            Assert.IsTrue(_player.TryExamine("room10_2"));
+            Assert.AreEqual(3, WatchScene().Count);
+            CollectionAssert.Contains(State.PlayedScenes, "s_bell_order");
+        }
+
         // ---- Private data. Skipped where it does not exist. ----
+
+        /// <summary>Every hidden direction in a testimony, line by line, against a list written by hand from the answer of the planner.</summary>
+        [UnityTest]
+        public IEnumerator LocalChapter_ShowsTheExpectedLinesAroundAHiddenDirection()
+        {
+            const string file = "_private/investigation/chapter01/expected_lines.csv";
+            var content = InvestigationContent.LocalContentProvider?.Invoke();
+            if (content == null || !File.Exists(file)) Assert.Ignore("비공개 챕터 데이터나 예상 대사 순서가 없어 검사하지 않았습니다.");
+            _panel.Open(content);
+            Assert.IsNotNull(_panel.Data, "로컬 챕터를 불러올 수 없습니다.");
+            var expected = File.ReadAllLines(file).Skip(1).Select(l => l.Split(',')).Select(l => (l[0], l[1] == "demon")).ToList();
+            var data = _panel.Data;
+            var hidden = data.Scenario.AllGroups.Where(g => g.Commands.Exists(c => c.Suppressed)).ToList();
+            Assert.IsNotEmpty(hidden);
+            var shown = new List<(string, bool)>();
+            foreach (var scene in hidden.Select(g => g.Scene).Distinct())
+            {
+                var memo = data.FindMemo(data.Calls.Single(c => c.Action == CallAction.Testimony && c.Scene == scene.Id).Key);
+                var person = data.FindPerson(memo.SpeakerId);
+                yield return StartAt(person.PlaceId, s =>
+                {
+                    s.Shadow = data.ShadowStart;
+                    s.Favor.Add(new PersonFavor { Person = person.Id, Value = data.MaxFavor });
+                    s.Memos.AddRange(person.Testimonies.TakeWhile(m => m != memo.Id).Concat(memo.Needs).Where(m => !s.Memos.Contains(m)));
+                    s.Solved.AddRange(memo.NeedsSolved);
+                });
+                Actions.Select(person);
+                Assert.IsTrue(_player.TryAsk());
+                CollectionAssert.AreEqual(new[] { scene.Id }, State.Request.Scenes);
+                shown.AddRange(WatchScene());
+                CollectionAssert.Contains(State.PlayedScenes, scene.Id);
+                CollectionAssert.Contains(State.Memos, memo.Id);
+                Skip(1);
+                Assert.AreEqual(0, _player.Look);
+                Assert.AreEqual(InvestigationScreen.Board, _player.Screen);
+                Assert.AreEqual(InvestigationPhase.Free, _player.Phase);
+                Assert.IsNull(_player.Message);
+            }
+            CollectionAssert.AreEqual(expected, shown);
+        }
 
         [UnityTest]
         public IEnumerator LocalChapter_PlaysTheExpectedActionsOnScreen([Values("", "_remote", "_reversed", "_defeat")] string route)

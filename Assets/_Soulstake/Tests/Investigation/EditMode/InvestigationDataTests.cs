@@ -229,6 +229,71 @@ namespace Soulstake.Investigation.Tests
             }
         }
 
+        // A direction that was entered as a line: only the approved, hidden line right beside the cue is its source.
+        [TestCase("s_talk_001", "s_talk_002", "approved", true)]
+        [TestCase("s_talk_003", "s_talk_002", "approved", true)]
+        [TestCase("s_talk_001", "s_talk_003", "approved", false)]
+        [TestCase("s_talk_001", "s_talk_002", "proposed", false)]
+        [TestCase("s_talk_001", "s_talk_after_001", "approved", false)]
+        public void CueFromAHiddenLine_NeedsThatLineBesideIt(string line, string hidden, string status, bool valid)
+        {
+            var report = new VnReport();
+            var content = InvestigationTestData.Content;
+            var files = content.Tables.ToDictionary(t => t.Name, t => t.File.text);
+            var strings = WithDirection(content.Scenes.Strings.text, hidden, out var direction);
+            const string cue = "s_talk_001,demon,[시점: 그늘지기 쪽으로 전환 후 대사 시작]";
+            const string order = "s_talk,1,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]";
+            StringAssert.Contains(cue, files[InvestigationLoader.Cues]);
+            StringAssert.Contains(order, files[InvestigationLoader.Directions]);
+            files[InvestigationLoader.Cues] = files[InvestigationLoader.Cues].Replace(cue, $"{line},demon,{direction}");
+            files[InvestigationLoader.Directions] = files[InvestigationLoader.Directions].Replace(order, "s_talk,1,stage,[효과음: 톱니바퀴가 맞물린다]");
+            var bytes = new System.Func<string, byte[]>(System.Text.Encoding.UTF8.GetBytes);
+            var scenario = VnScenarioLoader.Load(new VnSourceFiles
+            {
+                Scenario = content.Scenes.Scenario.bytes,
+                Strings = bytes(strings),
+                Characters = content.Scenes.Characters.bytes,
+                Overlay = bytes($"anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n{hidden},,,say,hide,,,,,,,{status}\n"),
+                SceneCollection = true
+            }, VnStagingMode.Approved, report);
+            Assert.IsNotNull(scenario, string.Join("\n", report.Issues));
+            var data = InvestigationLoader.Load(files.ToDictionary(f => f.Key, f => bytes(f.Value)), scenario, report);
+            Assert.AreEqual(valid, data != null, string.Join("\n", report.Issues));
+            if (valid) CollectionAssert.Contains(data.DemonViewLines, line);
+            else CollectionAssert.AreEqual(new[] { "invest.source" }, report.Issues.Where(i => i.Severity == VnSeverity.Error).Select(i => i.Code));
+            var hides = status == "approved";
+            Assert.AreEqual(hides && !valid ? 1 : 0, report.Issues.Count(i => i.Code == "invest.hidden"), "A hidden line without a cue may be a real one.");
+            StringAssert.DoesNotContain(direction, string.Join("\n", report.Issues));
+        }
+
+        [Test]
+        public void HiddenLineWithOtherWords_IsNoSourceAndIsReported([Values] bool directionInTheTable)
+        {
+            // As after a renumbered source: the row still hides something beside the cue, but it is a real line now.
+            var report = new VnReport();
+            var content = InvestigationTestData.Content;
+            var files = content.Tables.ToDictionary(t => t.Name, t => t.File.bytes);
+            var scenario = content.Scenes.Load(VnStagingMode.Approved, report);
+            scenario.FindGroup("s_talk", 2).Say.Suppressed = true;
+            if (!directionInTheTable)
+                files[InvestigationLoader.Directions] = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(files[InvestigationLoader.Directions])
+                    .Replace("s_talk,1,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]", "s_talk,1,stage,[효과음: 톱니바퀴가 맞물린다]"));
+            Assert.AreEqual(directionInTheTable, InvestigationLoader.Load(files, scenario, report) != null, string.Join("\n", report.Issues));
+            Assert.AreEqual("s_talk_002", report.Issues.Single(i => i.Code == "invest.hidden").Id);
+            Assert.AreEqual(directionInTheTable ? 0 : 1, report.Issues.Count(i => i.Code == "invest.source"));
+        }
+
+        /// <summary>Replaces one text with a direction.</summary>
+        private static string WithDirection(string strings, string id, out string direction)
+        {
+            direction = "그늘지기가 보인 다음에 말한다";
+            var lines = strings.Split('\n');
+            var at = System.Array.FindIndex(lines, l => l.StartsWith(id + ","));
+            Assert.GreaterOrEqual(at, 0);
+            lines[at] = $"{id},{direction}";
+            return string.Join("\n", lines);
+        }
+
         [Test]
         public void MissingTable_IsAnError()
         {
