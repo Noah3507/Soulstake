@@ -222,6 +222,10 @@ namespace Soulstake.Investigation
             return last == null || data.FindMemo(last).OwnedAtStart ? null : last;
         }
 
+        /// <summary>The version of a line for this state, or null for the one of the tables.</summary>
+        public static LineVariant Variant(InvestigationData data, InvestigationState state, string text) =>
+            data.LineVariants.Find(v => v.TextId == text && v.All.All(c => Holds(c, state)));
+
         /// <summary>Whether the scene that gives the demon a name has played to its end.</summary>
         public static bool NameRevealed(InvestigationData data, InvestigationState state) => data.RevealScene != null && state.PlayedScenes.Contains(data.RevealScene);
 

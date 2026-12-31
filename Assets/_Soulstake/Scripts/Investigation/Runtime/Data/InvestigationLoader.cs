@@ -17,7 +17,7 @@ namespace Soulstake.Investigation
             Rebuttals = "반론", DemonLines = "악령 대사", Spots = "조사점", CallTable = "호출표", SceneTable = "장면표",
             Directions = "연출표";
         /// <summary>Made by hand from the planning documents, next to the originals.</summary>
-        public const string Calls = "Calls", Cues = "Cues", Chapter = "Chapter";
+        public const string Calls = "Calls", Cues = "Cues", Chapter = "Chapter", Lines = "Lines";
 
         /// <summary>Planning tables besides Scenario, String and Character.</summary>
         public static readonly string[] SourceTables =
@@ -31,10 +31,12 @@ namespace Soulstake.Investigation
         };
         /// <summary>Marks a direction that needs a view change before its line.</summary>
         private const string ViewDirection = "시점:";
+        /// <summary>Rows of the call table about the view instead of a call.</summary>
+        private const string ViewCall = "시점";
         /// <summary>Instead of a place: a contradiction answered wherever the detective is.</summary>
         private const string Immediately = "즉시";
 
-        public static readonly string[] LocalTables = { Calls, Cues, Chapter };
+        public static readonly string[] LocalTables = { Calls, Cues, Chapter, Lines };
 
         private static readonly Dictionary<string, string[]> Columns = new Dictionary<string, string[]>
         {
@@ -51,7 +53,8 @@ namespace Soulstake.Investigation
             [Directions] = new[] { "scene", "다음 순번", "종류", "연출 지시" },
             [Calls] = new[] { "action", "key", "order", "scene", "all", "any", "source" },
             [Cues] = new[] { "text", "view", "source" },
-            [Chapter] = new[] { "key", "value" }
+            [Chapter] = new[] { "key", "value" },
+            [Lines] = new[] { "text", "all", "speaker", "ko", "source_speaker", "source" }
         };
 
         /// <summary>Names of the approaches in the table of people. Also shown on the buttons.</summary>
@@ -103,12 +106,15 @@ namespace Soulstake.Investigation
                 ReadCallTable();
                 CheckMemoReferences();
                 ReadContradictions();
+                ReadRebuttals();
                 CheckMemoSources();
                 CheckLinkedScenes();
                 CheckSceneTable();
                 ReadChapter();
                 ReadCalls();
+                CheckDeductionCalls();
                 ReadCues();
+                ReadLines();
             }
 
             // ---- Helpers ----
@@ -166,6 +172,7 @@ namespace Soulstake.Investigation
                 }
                 Data.ContradictionWin = Change("contraWin");
                 Data.ContradictionLose = Change("contraLose");
+                Data.BetLose = Change("betLose");
                 if (!keys.Contains("segments")) Error("invest.rule", Rules, null, "향의 마디 수가 없습니다.", "segments");
                 if (!keys.Contains("favorMax")) Error("invest.rule", Rules, null, "최대 호감도가 없습니다.", "favorMax");
             }
@@ -175,7 +182,7 @@ namespace Soulstake.Investigation
             {
                 var row = _tables[Rules].Rows.FirstOrDefault(r => r["키"] == key);
                 if (row != null && int.TryParse(row["값"], NumberStyles.None, CultureInfo.InvariantCulture, out var amount) && amount >= 1 && amount <= Data.MaxIncense) return amount;
-                Error("invest.rule", Rules, row, "모순의 향 증감은 1 이상, 향 전체 이하의 정수여야 합니다. 단위는 반 마디입니다.", key);
+                Error("invest.rule", Rules, row, "판정의 향 증감은 1 이상, 향 전체 이하의 정수여야 합니다. 단위는 반 마디입니다.", key);
                 return 0;
             }
 
@@ -222,7 +229,7 @@ namespace Soulstake.Investigation
                     var memo = new InvestigationMemo
                     {
                         Id = row["ID"], PlaceId = row["장소"], SpeakerId = row["화자"].Length > 0 ? row["화자"] : null, Text = row["내용"],
-                        Needs = List(row["필요 메모"]), NeedsSolved = List(row["선행 모순"]), About = List(row["관련 인물"])
+                        Needs = List(row["필요 메모"]), NeedsSolved = List(row["선행 모순"]), About = List(row["관련 인물"]), Clears = List(row["배제"])
                     };
                     Data.Memos.Add(memo);
                     if (!MemoSources.TryGetValue(row["획득"], out memo.Source)) Error("invest.memo", Memos, row, "알 수 없는 획득 방법입니다.", row["ID"]);
@@ -324,6 +331,12 @@ namespace Soulstake.Investigation
                     Reference(_scenes.Contains(value), Chapter, row, "value", value);
                     Data.RevealScene = value;
                 }
+                else if (key == "end_label") Data.EndLabel = value;
+                else if (key == "miss_person")
+                {
+                    Reference(Data.People.Exists(p => p.Id == value && p.Suspect), Chapter, row, "value", value);
+                    Data.MissPerson = value;
+                }
                 else if (key != "chapter" && key != "detective" && key != "shadow") Error("invest.chapter", Chapter, row, "알 수 없는 챕터 설정입니다.", key);
             }
 
@@ -342,19 +355,29 @@ namespace Soulstake.Investigation
                     foreach (Match m in Regex.Matches(cell, @"seen\('([^']*)', *(\d+)\)"))
                         Reference(IsSpot(m.Groups[1].Value + "_" + m.Groups[2].Value), CallTable, row, "seen", m.Groups[1].Value + "_" + m.Groups[2].Value);
                     foreach (Match m in Regex.Matches(cell, @"told\('([^']*)'\)")) Reference(_scenes.Contains(m.Groups[1].Value), CallTable, row, "told", m.Groups[1].Value);
+                    foreach (Match m in Regex.Matches(cell, SceneFunction)) Reference(_scenes.Contains(m.Groups[1].Value), CallTable, row, "장면 함수", m.Groups[1].Value);
+                    foreach (var id in EveryMemo(cell)) Reference(IsMemo(id), CallTable, row, "every", id);
                     foreach (var id in SceneIds(cell))
                     {
                         Reference(_scenes.Contains(id), CallTable, row, "장면 순서 및 조건식", id);
                         called.Add(id);
                     }
                     // An expression that is neither known nor a scene must not pass unnoticed.
-                    foreach (Match m in Regex.Matches(cell, @"(?<![\w.])(\w+)\("))
+                    foreach (Match m in Regex.Matches(Regex.Replace(Regex.Replace(cell, SceneFunction, ""), MemoList, ""), @"(\w+)\("))
                         if (m.Groups[1].Value != "has" && m.Groups[1].Value != "seen" && m.Groups[1].Value != "told")
                             _report.Add(VnSeverity.Warning, "invest.expression", CallTable, row.Number, "뜻이 확인되지 않은 조건식입니다.", id: m.Groups[1].Value);
                 }
                 foreach (var id in _scenes.Where(s => !called.Contains(s)))
                     _report.Add(VnSeverity.Warning, "invest.uncalled", CallTable, 0, "호출표에서 부르지 않는 장면입니다.", id);
             }
+
+            /// <summary>A scene ID written like a function: that scene has been played.</summary>
+            private const string SceneFunction = @"(?<![\w'.])(\w+_\w+)\(\)";
+            /// <summary>Every memo of a list is in the notebook. No other use of a list is known.</summary>
+            private const string MemoList = @"\[((?: *'[^']*' *,?)+)\]\.every\(has\)";
+
+            private static IEnumerable<string> EveryMemo(string cell) =>
+                Regex.Matches(cell, MemoList).Cast<Match>().SelectMany(m => Regex.Matches(m.Groups[1].Value, "'([^']*)'").Cast<Match>()).Select(m => m.Groups[1].Value);
 
             /// <summary>Scene IDs of a call cell in the order they are written. Scene IDs contain an underscore, unlike the other names there.</summary>
             private static List<string> SceneIds(string cell) =>
@@ -407,14 +430,17 @@ namespace Soulstake.Investigation
                     else if (action == CallAction.Refusal) exists = Data.People.Exists(p => p.HasFavor && p.Id == key);
                     else if (action == CallAction.Talk) exists = TalkKeys().Contains(key);
                     else if (action == CallAction.Contradiction) exists = _tables[Contradictions].Rows.Any(r => r["주장"] == key);
-                    else if (action == "반론승리") exists = _tables[Rebuttals].Rows.Any(r => r["반론 ID"] == key);
+                    else if (action == CallAction.Accusation || action == CallAction.Declaration) exists = Data.People.Exists(p => p.Id == key && p.Suspect);
+                    else if (action == CallAction.Progress && CallAction.FirstProofMemo(key) != null)
+                        exists = Data.Rebuttals.Exists(r => r.Kind == RebuttalKind.All && r.Proofs.Contains(CallAction.FirstProofMemo(key)));
+                    else if (action == CallAction.Rebuttal) exists = _tables[Rebuttals].Rows.Any(r => r["반론 ID"] == key);
                     else continue;
                     Reference(exists, CallTable, row, "키", key);
                 }
                 foreach (var row in _tables[Places].Rows) SameCall(Places, row, "첫 방문", CallAction.FirstVisit, row["장소 ID"]);
                 foreach (var row in _tables[Spots].Rows) SameCall(Spots, row, "연결 장면", CallAction.Examine, row["장소"] + "_" + row["번호"]);
                 foreach (var row in _tables[Contradictions].Rows) SameCall(Contradictions, row, "반박 후 장면", CallAction.Contradiction, row["주장"]);
-                foreach (var row in _tables[Rebuttals].Rows) SameCall(Rebuttals, row, "승리 후 장면", "반론승리", row["반론 ID"]);
+                foreach (var row in _tables[Rebuttals].Rows) SameCall(Rebuttals, row, "승리 후 장면", CallAction.Rebuttal, row["반론 ID"]);
             }
 
             private IEnumerable<string> TalkKeys() =>
@@ -443,7 +469,7 @@ namespace Soulstake.Investigation
                 {
                     foreach (var column in new[] { "필요 메모", "선행 모순", "반박 대상" })
                         foreach (var id in List(row[column])) Reference(IsMemo(id), Memos, row, column, id);
-                    foreach (var column in new[] { "화자", "관련 인물", "배제" })
+                    foreach (var column in new[] { "화자", "관련 인물", "증명", "배제" })
                         foreach (var id in List(row[column])) Reference(IsPerson(id), Memos, row, column, id);
                 }
                 foreach (var row in _tables[Memos].Rows)
@@ -457,7 +483,6 @@ namespace Soulstake.Investigation
                     Reference(IsMemo(row["반증"]), Contradictions, row, "반증", row["반증"]);
                     if (row["장면 장소"] != Immediately) Reference(IsPlace(row["장면 장소"]), Contradictions, row, "장면 장소", row["장면 장소"]);
                 }
-                CheckRebuttals();
             }
 
             /// <summary>The table of memos names the same pairs from the side of the proof, and both must agree.</summary>
@@ -480,19 +505,103 @@ namespace Soulstake.Investigation
 
             private string[] Refuted(string proof) => List(_tables[Memos].Rows.First(r => r["ID"] == proof)["반박 대상"]);
 
-            private void CheckRebuttals()
+            private void ReadRebuttals()
             {
-                var rebuttals = new HashSet<string>();
+                const string code = "invest.rebuttal";
+                var ids = new HashSet<string>();
+                var targets = new HashSet<(RebuttalStage, string)>();
                 foreach (var row in _tables[Rebuttals].Rows)
                 {
-                    Unique(rebuttals, Rebuttals, row, row["반론 ID"]);
+                    void Wrong(string message) => Error(code, Rebuttals, row, message, row["반론 ID"]);
+                    if (!Unique(ids, Rebuttals, row, row["반론 ID"])) continue;
+                    var rebuttal = new InvestigationRebuttal { Id = row["반론 ID"], Text = row["발언"], Proofs = List(row["제출 메모"]), Target = row["대상"] == "*" ? null : row["대상"] };
                     foreach (var column in new[] { "제출 메모", "지원" })
                         foreach (var id in List(row[column])) Reference(IsMemo(id), Rebuttals, row, column, id);
-                    if (row["대상"] != "*") Reference(IsPerson(row["대상"]) || IsMemo(row["대상"]) || IsPlace(row["대상"]), Rebuttals, row, "대상", row["대상"]);
-                    var normal = row["방식"] == "택일" || row["방식"] == "전부";
-                    if (!normal && row["방식"] != "오지목") Error("invest.rebuttal", Rebuttals, row, "알 수 없는 제출 방식입니다.", row["반론 ID"]);
-                    else if (normal != (row["제출 메모"].Length > 0)) Error("invest.rebuttal", Rebuttals, row, "제출 방식과 제출 메모가 맞지 않습니다.", row["반론 ID"]);
+                    if (!Named(row["단계"], out rebuttal.Stage))
+                    {
+                        Wrong("알 수 없는 반론 단계입니다.");
+                        continue;
+                    }
+                    if (row["방식"] == "택일") rebuttal.Kind = RebuttalKind.Any;
+                    else if (row["방식"] == "전부") rebuttal.Kind = RebuttalKind.All;
+                    else if (row["방식"] == "오지목") rebuttal.Kind = RebuttalKind.Wrong;
+                    else Wrong("알 수 없는 제출 방식입니다.");
+                    var proofs = rebuttal.Proofs.Length;
+                    if (proofs != rebuttal.Proofs.Distinct().Count()) Wrong("제출 메모가 겹칩니다.");
+                    if (rebuttal.Kind == RebuttalKind.Wrong ? proofs > 0 : proofs < (rebuttal.Kind == RebuttalKind.All ? 2 : 1)) Wrong("제출 방식과 제출 메모가 맞지 않습니다.");
+                    if (string.IsNullOrWhiteSpace(rebuttal.Text)) Wrong("발언이 비어 있습니다.");
+                    if (rebuttal.Target == null && rebuttal.Normal) Wrong("메모로 푸는 반론에는 정해진 대상이 있어야 합니다.");
+                    if (rebuttal.Target != null) Reference(Targets(rebuttal.Stage).Contains(rebuttal.Target), Rebuttals, row, "대상", rebuttal.Target);
+                    // Several rebuttals may ask about the same person or motive. A place is announced once, so it has one.
+                    var again = !targets.Add((rebuttal.Stage, rebuttal.Target));
+                    if (again && (!rebuttal.Normal || rebuttal.Stage == RebuttalStage.Where || !Data.Rebuttals.Find(r => r.Stage == rebuttal.Stage && r.Target == rebuttal.Target).Normal))
+                        Wrong("같은 대상의 반론이 겹칩니다.");
+                    var support = List(row["지원"]);
+                    if (support.Length > 0)
+                    {
+                        rebuttal.Support = support[0];
+                        if (support.Length > 1 || !rebuttal.Proofs.Contains(support[0]) || Data.FindMemo(support[0])?.Source != MemoSource.Rebuttal)
+                            Wrong("지원 메모는 이 반론에 제출하는 메모 한 장이고 획득 방법이 '반론'이어야 합니다.");
+                    }
+                    Data.Rebuttals.Add(rebuttal);
                 }
+                CheckSolution(code);
+            }
+
+            private IEnumerable<string> Targets(RebuttalStage stage) =>
+                stage == RebuttalStage.Who ? Data.People.Where(p => p.Suspect).Select(p => p.Id)
+                    : stage == RebuttalStage.Why ? Data.Memos.Where(m => m.Kind == MemoKind.Motive).Select(m => m.Id) : Data.Places.Select(p => p.Id);
+
+            /// <summary>
+            /// There is one culprit and one motive, the table of memos names the same ones, and whatever the player may
+            /// choose is answered. The answer itself is not kept: nothing that draws the screen may read it.
+            /// </summary>
+            private void CheckSolution(string code)
+            {
+                var normal = Data.Rebuttals.FindAll(r => r.Normal);
+                if (!normal.Select(r => r.Stage).SequenceEqual(normal.Select(r => r.Stage).OrderBy(s => s))) Error(code, Rebuttals, null, "반론은 범인, 동기, 장소 순서여야 합니다.");
+                foreach (RebuttalStage stage in Enum.GetValues(typeof(RebuttalStage)))
+                {
+                    var asked = normal.Where(r => r.Stage == stage && r.Target != null).Select(r => r.Target).Distinct().ToList();
+                    if (stage == RebuttalStage.Where ? asked.Count == 0 : asked.Count != 1) Error(code, Rebuttals, null, "사건의 답이 한 사람, 한 동기, 하나 이상의 장소가 아닙니다.", stage.ToString());
+                    var named = stage == RebuttalStage.Who ? _tables[Memos].Rows.SelectMany(r => List(r["증명"]))
+                        : stage == RebuttalStage.Why ? _tables[Memos].Rows.Where(r => r["동기 정답"].Length > 0).Select(r => r["ID"]) : asked;
+                    if (!new HashSet<string>(named).SetEquals(asked)) Error(code, Memos, null, "메모 표와 반론 표의 답이 다릅니다.", stage.ToString());
+                    foreach (var target in Targets(stage))
+                        if (!Data.Rebuttals.Exists(r => r.Stage == stage && (r.Target == target || r.Target == null))) Error(code, Rebuttals, null, "고를 수 있는 대상에 반론이 없습니다.", target);
+                }
+                var supported = Data.Rebuttals.Where(r => r.Support != null).ToList();
+                if (supported.Count > 1) Error(code, Rebuttals, null, "지원 장면이 하나이므로 지원 반론도 하나여야 합니다.");
+                foreach (var memo in Data.Memos.Where(m => m.Source == MemoSource.Rebuttal && !supported.Exists(r => r.Support == m.Id)))
+                    Error("invest.source_count", Rebuttals, null, "반론에서 얻는 메모를 주는 반론이 없습니다.", memo.Id);
+                foreach (var rebuttal in supported)
+                    if (normal.TakeWhile(r => r != rebuttal).Any(r => r.Proofs.Contains(rebuttal.Support) && (r.Kind == RebuttalKind.All || r.Proofs.Length == 1)))
+                        Error(code, Rebuttals, null, "지원 메모를 받기 전의 반론이 그 메모를 요구합니다.", rebuttal.Id);
+            }
+
+            /// <summary>
+            /// A call counts as over once its last scene has played, whatever else has become true by then. So the last
+            /// scene must always play and belong to this call alone. The ending, which belongs to no rebuttal, is not counted.
+            /// </summary>
+            private void CheckDeductionCalls()
+            {
+                foreach (var key in _calls.Keys.Where(k => k.Item1 == CallAction.Accusation || k.Item1 == CallAction.Declaration || k.Item1 == CallAction.Rebuttal
+                                                          || k == (CallAction.Progress, CallAction.Rescue) || CallAction.FirstProofMemo(k.Item2) != null))
+                {
+                    var last = DeductionRules.LastScene(Data, key.Item1, key.Item2);
+                    if (last == null || last.All.Length + last.Any.Length > 0) Error("invest.calls", CallTable, _calls[key], "조건 없이 재생하는 장면으로 끝나야 하는 호출입니다.", key.Item2);
+                    if (last != null && Data.Calls.Exists(c => c.Scene == last.Scene && (c.Action, c.Key) != key))
+                        Error("invest.calls", CallTable, _calls[key], "마지막 장면을 다른 호출과 함께 쓸 수 없는 호출입니다.", key.Item2);
+                }
+                var first = Data.Rebuttals.Where(r => r.Kind == RebuttalKind.All).SelectMany(r => r.Proofs).ToList();
+                if (first.Count != first.Distinct().Count()) Error("invest.calls", Rebuttals, null, "첫 제출의 장면은 메모마다 하나이므로 '전부' 반론끼리 메모를 함께 쓸 수 없습니다.");
+                if (string.IsNullOrWhiteSpace(Data.EndLabel)) Error("invest.chapter", Chapter, null, "끝 화면의 제목이 없습니다.", "end_label");
+                if (Data.Calls.Exists(c => c.Action == CallAction.Progress && c.Key == CallAction.Victory && c.All.Length + c.Any.Length > 0))
+                    Error("invest.calls", CallTable, null, "결말은 조건 없이 재생해야 합니다.", CallAction.Victory);
+                if ((Data.MissPerson != null) != _calls.ContainsKey((CallAction.Progress, CallAction.Miss)))
+                    Error("invest.calls", Chapter, null, "전용 오지목 장면과 그 인물이 함께 있어야 합니다.", "miss_person");
+                if (Data.MissPerson != null && Data.Rebuttals.Exists(r => r.Normal && r.Target == Data.MissPerson))
+                    Error("invest.chapter", Chapter, null, "전용 오지목 장면의 인물에게 메모로 푸는 반론이 있습니다.", "miss_person");
             }
 
             private void CheckSceneTable()
@@ -527,13 +636,16 @@ namespace Soulstake.Investigation
                     Reference(_scenes.Contains(call.Scene), Calls, row, "scene", call.Scene);
                     if (!_calls.TryGetValue((call.Action, call.Key), out var source) || source["장면 순서 및 조건식"] != row["source"])
                         Error("invest.source", Calls, row, "원본 호출표의 문구가 바뀌었습니다. 이 행을 다시 확인하세요.", call.Scene);
-                    call.All = Conditions(row, "all");
-                    call.Any = Conditions(row, "any");
+                    call.All = Conditions(Calls, row, "all");
+                    call.Any = Conditions(Calls, row, "any");
                     rows.Add((call, order, row));
                 }
                 Data.Calls.AddRange(rows.OrderBy(r => r.order).Select(r => r.call));
 
-                var needed = new[] { CallAction.Intro, CallAction.Board, CallAction.DemonTalk, CallAction.Later, CallAction.Defeat }.Select(k => (CallAction.Progress, k))
+                var needed = new[] { CallAction.Intro, CallAction.Board, CallAction.DemonTalk, CallAction.Later, CallAction.Defeat, CallAction.Victory, CallAction.Fail }.Select(k => (CallAction.Progress, k))
+                    .Concat(Data.Rebuttals.Where(r => r.Normal).Select(r => (CallAction.Rebuttal, r.Id)))
+                    .Concat(Data.Rebuttals.Where(r => r.Kind == RebuttalKind.All).SelectMany(r => r.Proofs).Select(m => (CallAction.Progress, CallAction.FirstProofKey(m))))
+                    .Concat(Data.Rebuttals.Where(r => r.Support != null).Select(r => (CallAction.Progress, CallAction.Rescue)))
                     .Concat(Data.Spots.Select(s => (CallAction.Examine, s.Id)))
                     .Concat(Data.People.SelectMany(p => p.Testimonies).Select(m => (CallAction.Testimony, m)))
                     .Concat(ApproachNames.Keys.Select(a => (CallAction.Approach, CallAction.Key(a))))
@@ -582,10 +694,12 @@ namespace Soulstake.Investigation
 
             private static IEnumerable<string> SourceConditions(string cell) =>
                 Regex.Matches(cell, @"(has|told)\('([^']*)'\)").Cast<Match>().Select(m => (m.Groups[1].Value == "has" ? "has:" : "played:") + m.Groups[2].Value)
+                    .Concat(Regex.Matches(cell, SceneFunction).Cast<Match>().Select(m => "played:" + m.Groups[1].Value))
+                    .Concat(EveryMemo(cell).Select(id => "has:" + id))
                     .Concat(Regex.Matches(cell, @"seen\('([^']*)', *(\d+)\)").Cast<Match>().Select(m => $"seen:{m.Groups[1].Value}_{m.Groups[2].Value}"))
                     .Concat(Regex.Matches(cell, @"visited\.length *(?:<|>=) *(\d+)").Cast<Match>().Select(m => "visited>=" + m.Groups[1].Value));
 
-            private CallCondition[] Conditions(CsvRow row, string column)
+            private CallCondition[] Conditions(string table, CsvRow row, string column)
             {
                 var result = new List<CallCondition>();
                 foreach (var part in List(row[column], ";"))
@@ -593,7 +707,7 @@ namespace Soulstake.Investigation
                     var m = Regex.Match(part, @"^(!?)(?:(has|played|seen):(\w+)|visited>=(\d+))$");
                     if (!m.Success)
                     {
-                        Error("invest.condition", Calls, row, $"'{column}' 열의 조건을 읽을 수 없습니다.");
+                        Error("invest.condition", table, row, $"'{column}' 열의 조건을 읽을 수 없습니다.");
                         continue;
                     }
                     var condition = new CallCondition { Negated = m.Groups[1].Length > 0, Id = m.Groups[3].Value };
@@ -601,22 +715,22 @@ namespace Soulstake.Investigation
                     {
                         condition.Kind = CallConditionKind.VisitedPlaces;
                         if (!int.TryParse(m.Groups[4].Value, out condition.Count) || condition.Count > Data.Places.Count)
-                            Error("invest.condition", Calls, row, "장소 수보다 많은 방문을 요구합니다.");
+                            Error("invest.condition", table, row, "장소 수보다 많은 방문을 요구합니다.");
                     }
                     else if (m.Groups[2].Value == "has")
                     {
                         condition.Kind = CallConditionKind.HasMemo;
-                        Reference(IsMemo(condition.Id), Calls, row, column, condition.Id);
+                        Reference(IsMemo(condition.Id), table, row, column, condition.Id);
                     }
                     else if (m.Groups[2].Value == "seen")
                     {
                         condition.Kind = CallConditionKind.ExaminedSpot;
-                        Reference(IsSpot(condition.Id), Calls, row, column, condition.Id);
+                        Reference(IsSpot(condition.Id), table, row, column, condition.Id);
                     }
                     else
                     {
                         condition.Kind = CallConditionKind.PlayedScene;
-                        Reference(_scenes.Contains(condition.Id), Calls, row, column, condition.Id);
+                        Reference(_scenes.Contains(condition.Id), table, row, column, condition.Id);
                     }
                     result.Add(condition);
                 }
@@ -650,6 +764,11 @@ namespace Soulstake.Investigation
                 foreach (var row in _tables[Cues].Rows)
                 {
                     if (!Unique(texts, Cues, row, row["text"])) continue;
+                    if (row["view"] == "caption" || row["view"] == "place")
+                    {
+                        ReadHiddenCue(row, directions, explained, applied);
+                        continue;
+                    }
                     if (row["view"] != "demon") Error("invest.cue", Cues, row, "알 수 없는 시점입니다.", row["view"]);
                     var lines = _scenario.AllGroups.Where(g => g.Say?.TextId == row["text"]).ToList();
                     if (lines.Count != 1)
@@ -659,8 +778,10 @@ namespace Soulstake.Investigation
                     }
                     var match = directions.Where(d => d.group == lines[0] && d.row["연출 지시"] == row["source"]).ToList();
                     var beside = HiddenBeside(lines[0]).Where(c => _scenario.Strings[c.TextId] == row["source"]).ToList();
-                    if (match.Count == 0 && beside.Count == 0)
-                        Error("invest.source", Cues, row, "원본 연출표나 옆 순번의 숨긴 대사에 같은 문구가 없습니다. 원본이 바뀌었는지 이 행을 다시 확인하세요.", row["text"]);
+                    // The call table states the same rule once for every line the demon says during the investigation.
+                    var general = _calls.Any(c => c.Key.Item1 == ViewCall && c.Value["장면 순서 및 조건식"] == row["source"]);
+                    if (match.Count == 0 && beside.Count == 0 && !general)
+                        Error("invest.source", Cues, row, "원본 연출표, 호출표의 시점 규칙, 옆 순번의 숨긴 대사에 같은 문구가 없습니다. 원본이 바뀌었는지 이 행을 다시 확인하세요.", row["text"]);
                     explained.UnionWith(beside);
                     applied.UnionWith(match.Select(m => m.row));
                     Data.DemonViewLines.Add(row["text"]);
@@ -672,9 +793,67 @@ namespace Soulstake.Investigation
                         Error("invest.cue", Directions, row, "시점 전환 지시가 변환표에 없습니다.", row["scene"]);
                 // After the source is renumbered, an old staging row could hide a real line without anyone noticing.
                 foreach (var hidden in _scenario.AllGroups.SelectMany(g => g.Commands).Where(c => c.Suppressed && !explained.Contains(c)))
-                    _report.Add(VnSeverity.Warning, "invest.hidden", hidden.File, hidden.Row, "숨긴 대사가 시점 전환의 근거로 쓰이지 않습니다. 실제 대사를 숨기지 않았는지 확인하세요.", id: hidden.TextId);
+                    _report.Add(VnSeverity.Warning, "invest.hidden", hidden.File, hidden.Row, "숨긴 대사가 연출 변환표의 근거로 쓰이지 않습니다. 실제 대사를 숨기지 않았는지 확인하세요.", id: hidden.TextId);
                 Data.PendingDirections = directions.Count - applied.Count;
                 _report.Add(VnSeverity.Info, "invest.directions", Directions, 0, $"아직 적용하지 않은 연출 {Data.PendingDirections}건 (전체 {directions.Count}건)");
+            }
+
+            /// <summary>
+            /// Cues about a line that approved staging data hides. caption: it was the caption of the place, which the
+            /// directions already have, and that one is shown instead without waiting for input. place: it announced the
+            /// place of a rebuttal in a fixed order, which the game now does itself with the same speaker.
+            /// </summary>
+            private void ReadHiddenCue(CsvRow row, List<(CsvRow row, VnGroup group)> directions, HashSet<VnCommand> explained, HashSet<CsvRow> applied)
+            {
+                var hidden = _scenario.AllGroups.SelectMany(g => g.Commands.Select(c => (g, c))).Where(x => x.c.Type == VnCmd.Say && x.c.TextId == row["text"]).ToList();
+                if (hidden.Count != 1 || !hidden[0].c.Suppressed || hidden[0].g.Say != null)
+                {
+                    Error("invest.cue", Cues, row, "승인된 비표시 대사 하나를 가리켜야 합니다.", row["text"]);
+                    return;
+                }
+                var (group, line) = hidden[0];
+                explained.Add(line);
+                if (row["view"] == "place")
+                {
+                    if (_scenario.Strings[line.TextId] != row["source"]) Error("invest.source", Cues, row, "숨긴 대사의 문구가 바뀌었습니다. 이 행을 다시 확인하세요.", row["text"]);
+                    if (Data.PlaceSpeaker != null && Data.PlaceSpeaker != line.Speaker) Error("invest.cue", Cues, row, "장소 안내의 화자가 서로 다릅니다.", row["text"]);
+                    Data.PlaceSpeaker = line.Speaker;
+                    return;
+                }
+                var match = directions.Where(d => d.group == group && d.row["종류"] == "place" && d.row["연출 지시"] == row["source"]).ToList();
+                if (match.Count != 1)
+                {
+                    Error("invest.source", Cues, row, "원본 연출표의 같은 순번에 이 장소 자막이 없습니다. 이 행을 다시 확인하세요.", row["text"]);
+                    return;
+                }
+                applied.Add(match[0].row);
+                // What stands in brackets at the end describes the picture.
+                group.Commands.Add(new VnCommand
+                {
+                    Type = VnCmd.Say, Speaker = VnScenario.Narrator, TextId = line.TextId, Style = VnTextStyle.Caption, AutoAdvance = true,
+                    Text = Regex.Replace(row["source"], @"\s*\([^()]*\)$", ""), File = Cues, Row = row.Number
+                });
+            }
+
+            /// <summary>Approved versions of single lines. Both the line and its speaker must still be the ones that were approved.</summary>
+            private void ReadLines()
+            {
+                foreach (var row in _tables[Lines].Rows)
+                {
+                    var says = _scenario.AllGroups.Where(g => g.Say?.TextId == row["text"]).Select(g => g.Say).ToList();
+                    if (says.Count != 1)
+                    {
+                        Error("invest.line", Lines, row, "이 대사를 쓰는 순번이 하나가 아닙니다.", row["text"]);
+                        continue;
+                    }
+                    if (says[0].Speaker != row["source_speaker"] || _scenario.Strings[row["text"]] != row["source"])
+                        Error("invest.source", Lines, row, "원본 대사나 화자가 바뀌었습니다. 이 행을 다시 확인하세요.", row["text"]);
+                    Reference(row["speaker"] == VnScenario.Narrator || _scenario.Characters.ContainsKey(row["speaker"]), Lines, row, "speaker", row["speaker"]);
+                    var conditions = Conditions(Lines, row, "all");
+                    if (conditions.Length == 0 || string.IsNullOrWhiteSpace(row["ko"])) Error("invest.line", Lines, row, "조건이나 대사가 비어 있습니다.", row["text"]);
+                    if (Data.LineVariants.Exists(v => v.TextId == row["text"])) Error("invest.duplicate", Lines, row, "같은 대사의 다른 표현이 겹칩니다.", row["text"]);
+                    Data.LineVariants.Add(new LineVariant { TextId = row["text"], Speaker = row["speaker"], Text = row["ko"], All = conditions });
+                }
             }
 
             /// <summary>

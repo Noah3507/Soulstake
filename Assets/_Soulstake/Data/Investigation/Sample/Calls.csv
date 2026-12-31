@@ -16,3 +16,16 @@ action,key,order,scene,all,any,source
 대화,gardener +1,2,s_gardener1,,!has:note3; played:s_gardener1_bell,() => [has('note3') && !told('s_gardener1_bell') ? 's_gardener1_bell' : 's_gardener1']
 모순,note7,1,s_apology,has:note2,,"() => [has('note2') && 's_apology', 's_roof_lie']"
 모순,note7,2,s_roof_lie,,,"() => [has('note2') && 's_apology', 's_roof_lie']"
+진행,fail,1,s_slip_polite,played:s_named,,() => s_named() ? 's_slip_polite' : 's_slip'
+진행,fail,2,s_slip,!played:s_named,,() => s_named() ? 's_slip_polite' : 's_slip'
+진행,rescue,1,s_help,,,"() => ['s_help', seen('room10', 1) && 's_help_tower', 's_help_end']"
+진행,rescue,2,s_help_tower,seen:room10_1,,"() => ['s_help', seen('room10', 1) && 's_help_tower', 's_help_end']"
+진행,rescue,3,s_help_end,,,"() => ['s_help', seen('room10', 1) && 's_help_tower', 's_help_end']"
+반론승리,r5,1,s_table_bell,has:note3,,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+반론승리,r5,2,s_table,,,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+반론승리,r5,3,s_burn,,,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+반론승리,r5,4,s_dawn,,,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+지목,cook,1,s_review,has:note4; has:note8,,"() => [['note4', 'note8'].every(has) && ['s_review', seen('room8', 1) && 's_review_letter'], 's_accuse', 's_accuse2']"
+지목,cook,2,s_review_letter,has:note4; has:note8; seen:room8_1,,"() => [['note4', 'note8'].every(has) && ['s_review', seen('room8', 1) && 's_review_letter'], 's_accuse', 's_accuse2']"
+지목,cook,3,s_accuse,,,"() => [['note4', 'note8'].every(has) && ['s_review', seen('room8', 1) && 's_review_letter'], 's_accuse', 's_accuse2']"
+지목,cook,4,s_accuse2,,,"() => [['note4', 'note8'].every(has) && ['s_review', seen('room8', 1) && 's_review_letter'], 's_accuse', 's_accuse2']"

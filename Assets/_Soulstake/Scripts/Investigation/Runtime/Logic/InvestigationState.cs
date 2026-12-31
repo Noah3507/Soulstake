@@ -27,6 +27,34 @@ namespace Soulstake.Investigation
     }
 
     /// <summary>
+    /// The final accusation. Which rebuttals are solved, which one comes next, how many memos of it are accepted, the
+    /// victory and what was broken off all follow from this. Strings are empty, never null, when nothing is chosen:
+    /// JsonUtility knows no null.
+    /// </summary>
+    [Serializable]
+    public sealed class DeductionState
+    {
+        /// <summary>The accused person. Stays when the choice is given up, and is empty again after a wrong one.</summary>
+        public string Suspect = "";
+        /// <summary>The memo of the motive.</summary>
+        public string Motive = "";
+        /// <summary>In the order they were chosen.</summary>
+        public List<string> Places = new List<string>();
+        /// <summary>People with whom the bet has been made. The bet itself is announced once for each.</summary>
+        public List<string> Bets = new List<string>();
+        /// <summary>rebuttal:memo, accepted, in the order they were presented.</summary>
+        public List<string> Given = new List<string>();
+        /// <summary>rebuttal:memo, wrong in that rebuttal only.</summary>
+        public List<string> Refused = new List<string>();
+        /// <summary>stage:target, for wrong choices.</summary>
+        public List<string> RuledOut = new List<string>();
+        /// <summary>Questions whose cut-in has been shown, by <see cref="Question.Key"/>. Never used to judge anything.</summary>
+        public List<string> Announced = new List<string>();
+        /// <summary>The cut-in before the ending has been shown.</summary>
+        public bool VictoryAnnounced;
+    }
+
+    /// <summary>
     /// Everything about the progress that a save file will need, and nothing about animation. Each fact is kept
     /// once: standing on the same place, a first visit being over, the special talk being over, the next testimony
     /// of a person, the newest memo, the claims still to be answered, the name of the demon and the defeat are all derived.
@@ -36,7 +64,7 @@ namespace Soulstake.Investigation
     public sealed class InvestigationState
     {
         /// <summary>Goes up whenever a field changes its meaning or fields are added.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         public int Version = CurrentVersion;
         public string Chapter;
@@ -60,6 +88,7 @@ namespace Soulstake.Investigation
         /// <summary>Scenes played to their end.</summary>
         public List<string> PlayedScenes = new List<string>();
         public bool DemonHasSpoken;
+        public DeductionState Deduction = new DeductionState();
         public SceneRequest Request = new SceneRequest();
 
         public bool SamePlace => Detective == Shadow;

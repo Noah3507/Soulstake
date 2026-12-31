@@ -1,3 +1,9 @@
 반론 ID,단계,대상,발언,제출 메모,방식,지원,승리 후 장면
-r1,1,cook,저는 모릅니다,note4,택일,,s_win
-r2,1,*,아닙니다,,오지목,,
+r1,who,cook,그 사람은 종탑에 올라간 적이 없다고 하던데?,"note4, note8",전부,,s_win
+r2,who,cook,우산은 누구나 빌려 갈 수 있지 않느냐?,"note5, note11",택일,,s_silence → s_named → s_quiet
+r3,why,note12,편지 한 장으로 마음을 안다고 하느냐?,note1,택일,,s_price
+r4,where,room10,종탑은 비어 있었다.,note4,택일,,s_tower
+r5,where,room12,식당에는 불이 꺼져 있었다.,note10,택일,note10,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+r6,who,gardener,꽃밖에 모르는 사람이다.,,오지목,,
+r7,why,*,그런 까닭으로 별을 훔치겠느냐?,,오지목,,
+r8,where,*,거기에는 아무 흔적도 없다.,,오지목,,

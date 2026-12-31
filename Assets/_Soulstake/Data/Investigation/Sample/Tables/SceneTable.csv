@@ -41,3 +41,26 @@ s_apology,"모순, 두 주장이 함께 쓰는 장면",54,1
 s_roof_lie,모순,55,1
 s_later,떨어진 곳에서 모순 해결,56,1
 s_defeat,패배,57,2
+s_letter,책장 조사,59,1
+s_silence,반론,60,2
+s_quiet,이름 공개 뒤,62,1
+s_price,반론,63,1
+s_tower,반론,64,2
+s_table_bell,"반론, 종소리를 들은 뒤",66,1
+s_table,마지막 반론,67,1
+s_burn,결말,68,2
+s_dawn,결말,70,2
+s_slip,틀린 답,72,1
+s_slip_polite,"틀린 답, 이름 공개 뒤",73,1
+s_miss,정원사 오지목,74,2
+s_help,지원,76,1
+s_help_tower,"지원, 종탑을 본 뒤",77,1
+s_help_end,지원,78,1
+s_half_rope,첫 제출,79,1
+s_half_umbrella,첫 제출,80,1
+s_review,지목,81,1
+s_review_letter,"지목, 편지를 본 뒤",82,1
+s_accuse,지목,83,1
+s_accuse2,지목,84,2
+s_bet,선언,86,2
+s_bet_gardener,선언,88,1

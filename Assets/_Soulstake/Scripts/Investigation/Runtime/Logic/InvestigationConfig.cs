@@ -22,6 +22,11 @@ namespace Soulstake.Investigation
         [Tooltip("How long the finished cut-in stands still at its end.")]
         [Min(0)] public float VerdictHoldSeconds = 0.45f;
 
+        [Tooltip("The other cut-ins: the bet is on, the demon objects, and the last word.")]
+        [Min(0.01f)] public float BetSeconds = 1.6f;
+        [Min(0.01f)] public float RebuttalSeconds = 1.2f;
+        [Min(0.01f)] public float VictorySeconds = 1.45f;
+
         [Header("Visits")]
         [Tooltip("The starting place is one of the visited places.")]
         public bool StartCountsAsVisited = true;
