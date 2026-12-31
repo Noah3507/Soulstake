@@ -620,7 +620,7 @@ namespace Soulstake.Investigation.Tests
             CollectionAssert.AreEqual(new[] { "s_note7" }, State.Request.Scenes);
             yield return Finish();
             _panel.ExamineEverything();
-            Assert.AreEqual(5, State.Examined.Count);
+            Assert.AreEqual(_panel.Data.Spots.Count, State.Examined.Count);
             CollectionAssert.DoesNotContain(State.Memos, "note4", "Records only.");
         }
 
@@ -639,7 +639,7 @@ namespace Soulstake.Investigation.Tests
                 + "s_bell_order,3,say,,,,nar,s_bell_order_003,0,\ns_bell_order,4,say,,,,aru,s_bell_order_004,0,속마음\n");
             scenes.Strings = new TextAsset(scenes.Strings.text
                 + $"s_bell_order_001,줄은 제가 감았어요.\ns_bell_order_002,풀지 마라.\ns_bell_order_003,{direction}\ns_bell_order_004,매듭이 단단하다.\n");
-            scenes.Overlay = new TextAsset("anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n"
+            scenes.Overlay = new TextAsset(scenes.Overlay.text
                 + HiddenLine + ",,,say,hide,,,,,,,approved\n");
             void Change(string table, System.Func<string, string> change)
             {
@@ -736,7 +736,9 @@ namespace Soulstake.Investigation.Tests
             Assert.IsNotNull(_panel.Data, "로컬 챕터를 불러올 수 없습니다.");
             var expected = File.ReadAllLines(file).Skip(1).Select(l => l.Split(',')).Select(l => (l[0], l[1] == "demon")).ToList();
             var data = _panel.Data;
-            var hidden = data.Scenario.AllGroups.Where(g => g.Commands.Exists(c => c.Suppressed)).ToList();
+            // Only testimonies: the hidden directions of the deduction have their own tests.
+            var testimonies = data.Calls.Where(c => c.Action == CallAction.Testimony).Select(c => c.Scene).ToList();
+            var hidden = data.Scenario.AllGroups.Where(g => g.Commands.Exists(c => c.Suppressed) && testimonies.Contains(g.Scene.Id)).ToList();
             Assert.IsNotEmpty(hidden);
             var shown = new List<(string, bool)>();
             foreach (var scene in hidden.Select(g => g.Scene).Distinct())
