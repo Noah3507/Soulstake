@@ -196,7 +196,10 @@ python tools/check_public_safety.py
 | `--since origin/main` | 브랜치의 모든 커밋. Push 전에 실행 |
 | `--all` | 추적 파일과 추적 후보 전체 |
 | `--text 파일` | PR 본문처럼 공개할 글 |
-| `--install-hook` | 커밋할 때 자동 검사하도록 이 PC에 설정 |
+| `--install-hook` | 이 PC에 `pre-commit`과 `pre-push` hook을 설치. 검사가 실패하면 커밋과 Push가 중단됨 |
+| `--push` | 원격에 아직 없는 커밋과 그 메시지. `pre-push` hook이 사용 |
+
+hook은 저장소에 포함되지 않으므로 PC마다 한 번 설치합니다. 기존 Git LFS hook은 `pre-push.next`로 옮겨 이어서 실행합니다. `--no-verify`로 건너뛰지 않습니다. 이미 공개된 커밋은 `--push`의 대상이 아니므로 병합 전에는 `--since origin/main`도 실행합니다.
 
 수사 표에서는 정답 조합, 해금 조건, 장소 연결, 모순의 반응 장소, 같은 장면을 쓰는 주장끼리의 관계도 찾습니다.
 

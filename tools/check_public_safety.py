@@ -5,7 +5,8 @@
   python tools/check_public_safety.py --since origin/main  every version added by the branch (before a push)
   python tools/check_public_safety.py --all                tracked and untracked files in the working tree
   python tools/check_public_safety.py --text FILE          a PR body or report before posting it
-  python tools/check_public_safety.py --install-hook       run the staged check on every commit
+  python tools/check_public_safety.py --install-hook       stop every commit and push that fails, on this computer
+  python tools/check_public_safety.py --push               what a push would add, as the pre-push hook of git tells it
 
 Limits: tables, planning documents and the longer sentences of the web prototype are compared. A short phrase that
 exists nowhere but in the prototype is not found, and neither is a solution told in ordinary words, so people read
@@ -527,15 +528,39 @@ def raw_entries(raw):
     return entries
 
 
+HOOK = '#!/bin/sh\nexec python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py"\n'
+# Git LFS has a pre-push hook of its own. It is kept, and gets the same list of refs afterwards.
+PUSH_HOOK = """#!/bin/sh
+refs=$(cat)
+[ -n "$refs" ] || exit 0
+printf '%s\\n' "$refs" | python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py" --push || exit 1
+next="$(dirname "$0")/pre-push.next"
+[ -f "$next" ] || exit 0
+printf '%s\\n' "$refs" | "$next" "$@"
+"""
+
+
 def install_hook(root):
-    hook = git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().strip()
-    hook = os.path.join(root, hook)
-    if os.path.exists(hook):
-        raise CheckError("이미 pre-commit hook이 있어 바꾸지 않았습니다.")
-    with open(hook, "w", encoding="utf-8", newline="\n") as f:
-        f.write('#!/bin/sh\nexec python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py"\n')
-    os.chmod(hook, 0o755)
-    print("pre-commit hook을 설치했습니다.")
+    commit, push, after = (os.path.join(root, git(root, "rev-parse", "--git-path", "hooks/" + name).decode().strip())
+                           for name in ("pre-commit", "pre-push", "pre-push.next"))
+    if os.path.exists(commit) or os.path.exists(after):
+        raise CheckError("이미 hook이 있어 바꾸지 않았습니다.")
+    if os.path.exists(push):
+        os.rename(push, after)
+    for hook, text in ((commit, HOOK), (push, PUSH_HOOK)):
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.chmod(hook, 0o755)
+    print("pre-commit과 pre-push hook을 설치했습니다.")
+
+
+def pushed(lines):
+    """The commits of a push that no remote has yet, one list of revisions for each ref. Deleted refs add nothing."""
+    refs = [line.split() for line in lines if line.strip()]
+    if any(len(ref) != 4 for ref in refs):
+        raise CheckError("Push할 내용을 읽을 수 없습니다.")
+    return [(ref[1], [ref[1], "--not", "--remotes"]) for ref in refs if ref[1].strip("0")]
 
 
 def main(argv=None):
@@ -544,7 +569,8 @@ def main(argv=None):
     mode.add_argument("--since", metavar="BASE", help="BASE 이후 브랜치의 모든 커밋")
     mode.add_argument("--all", action="store_true", help="작업 폴더의 추적 파일과 추적 후보")
     mode.add_argument("--text", metavar="FILE", help="공개할 글 하나")
-    mode.add_argument("--install-hook", action="store_true", help="커밋할 때 자동 검사")
+    mode.add_argument("--install-hook", action="store_true", help="커밋과 Push를 자동 검사")
+    mode.add_argument("--push", action="store_true", help="Push할 새 커밋. pre-push hook이 사용")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -571,18 +597,24 @@ def main(argv=None):
             checker.metas(files, set(files))
             count = len(files)
         else:
-            if args.since:
-                raw = git(root, "log", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--format=", args.since + "..HEAD")
-                tracked = set(names(git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")))
-                for message in git(root, "log", "--format=%B", args.since + "..HEAD").splitlines():
-                    checker.content("커밋 메시지", message)
+            if args.since or args.push:
+                ranges = pushed(sys.stdin) if args.push else [("HEAD", [args.since + "..HEAD"])]
             else:
-                raw = git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev")
-                tracked = set(names(git(root, "ls-files", "-z")))
-            entries = sorted(set(raw_entries(raw)))
-            checker.blobs(entries)
-            checker.metas([n for n, _ in entries if n in tracked], tracked)
-            count = len(entries)
+                ranges = [(None, None)]
+            count = 0
+            for tip, revisions in ranges:
+                if tip:
+                    raw = git(root, "log", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--format=", *revisions)
+                    tracked = set(names(git(root, "ls-tree", "-r", "-z", "--name-only", tip)))
+                    for message in git(root, "log", "--format=%B", *revisions).splitlines():
+                        checker.content("커밋 메시지", message)
+                else:
+                    raw = git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev")
+                    tracked = set(names(git(root, "ls-files", "-z")))
+                entries = sorted(set(raw_entries(raw)))
+                checker.blobs(entries)
+                checker.metas([n for n, _ in entries if n in tracked], tracked)
+                count += len(entries)
     except (CheckError, OSError) as error:
         print("검사 실패:", error)
         return 2

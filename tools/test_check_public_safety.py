@@ -334,6 +334,39 @@ class PublicSafetyTest(unittest.TestCase):
         self.git("add", "a.md")
         self.git("commit", "-q", "-m", "clean")
 
+    def test_hook_blocks_a_push_of_new_commits_only(self):
+        self.git("init", "-q", "--bare", "remote.git")
+        self.git("remote", "add", "origin", "remote.git")
+        with open(check.__file__, "rb") as f:
+            self.write("tools/check_public_safety.py", f.read())
+        self.write("a.md", "비밀 문장입니다")
+        self.git("add", "a.md")
+        self.git("commit", "-q", "-m", "leak")
+        # A hook that was there before still runs, and gets the refs.
+        self.write(".git/hooks/pre-push", "#!/bin/sh\ncat > before.txt\n")
+        os.chmod(".git/hooks/pre-push", 0o755)
+        self.assertEqual(0, self.run_check("--install-hook")[0])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("push", "-q", "origin", "main")
+        self.assertFalse(os.path.exists("before.txt"))
+        # Mended files do not mend the history that goes along with them.
+        self.write("a.md", "고친 문장")
+        self.git("commit", "-qam", "clean")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("push", "-q", "origin", "main")
+        # What is public already cannot be stopped any more, so it does not stop the next push either.
+        self.git("push", "-q", "--no-verify", "origin", "main")
+        self.write("b.md", "새 문장")
+        self.git("add", "b.md")
+        self.git("commit", "-q", "-m", "more")
+        self.git("push", "-q", "origin", "main")
+        with open("before.txt", encoding="utf-8") as f:
+            self.assertIn("refs/heads/main", f.read())
+        self.git("commit", "-q", "--allow-empty", "-m", "비밀 문장입니다")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("push", "-q", "origin", "HEAD:refs/heads/other")
+        self.git("push", "-q", "origin", "--delete", "main")
+
 
 if __name__ == "__main__":
     unittest.main()
