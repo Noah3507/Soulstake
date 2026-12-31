@@ -67,6 +67,23 @@ namespace Soulstake.VisualNovel
         /// <summary>Active staging rows that play next to a source command differing only in time, transition or strength.</summary>
         public int SimilarCount;
 
+        /// <summary>One line made while playing, with the people of another scenario. It is in no table.</summary>
+        public static VnScenario SingleLine(VnScenario source, string speaker, string text)
+        {
+            var scenario = new VnScenario { Mode = source.Mode };
+            foreach (var pair in source.Characters)
+            {
+                scenario.Characters.Add(pair.Key, pair.Value);
+                if (source.Strings.TryGetValue(pair.Value.NameTextId, out var name)) scenario.Strings[pair.Value.NameTextId] = name;
+            }
+            var scene = new VnScene { Id = "-" };
+            var group = new VnGroup { Scene = scene, Step = 1 };
+            group.Commands.Add(new VnCommand { Type = VnCmd.Say, Speaker = speaker, TextId = "", Text = text });
+            scene.Groups.Add(group);
+            scenario.Scenes.Add(scene);
+            return scenario;
+        }
+
         public VnScene FindScene(string id) => Scenes.Find(s => s.Id == id);
 
         public VnGroup FindGroup(string scene, int step) => FindScene(scene)?.Groups.Find(g => g.Step == step);

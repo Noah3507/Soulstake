@@ -17,7 +17,7 @@ MonoBehaviour:
   Scenario: {fileID: 4900000, guid: 4b7eed1bfc2e11641b91102a931c1cf7, type: 3}
   Strings: {fileID: 4900000, guid: 1d3ad10f4f4b5be44a6ab93443db9234, type: 3}
   Characters: {fileID: 4900000, guid: 6206cd38ae870a0499ca1ea3387f3196, type: 3}
-  Overlay: {fileID: 0}
+  Overlay: {fileID: 4900000, guid: 89453fc48f5d30c46b13c4c90914a8d3, type: 3}
   Shortcuts: {fileID: 0}
   Catalog: {fileID: 11400000, guid: d089f3f9f2f01b0478c2857326a24a9a, type: 2}
   SceneCollection: 1

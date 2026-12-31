@@ -19,8 +19,8 @@ namespace Soulstake.Investigation.Tests
             Assert.IsNotNull(data);
             Assert.IsEmpty(report.Issues.Where(i => i.Severity != VnSeverity.Info).Select(i => i.ToString()));
             Assert.AreEqual(6, data.Places.Count);
-            Assert.AreEqual(11, data.Memos.Count);
-            Assert.AreEqual(5, data.Spots.Count);
+            Assert.AreEqual(12, data.Memos.Count);
+            Assert.AreEqual(6, data.Spots.Count);
             Assert.AreEqual(3, data.People.Count);
             Assert.AreEqual(2, data.MaxFavor);
             Assert.AreEqual(8, data.MaxIncense);
@@ -29,7 +29,7 @@ namespace Soulstake.Investigation.Tests
                 string.Join(", ", data.Contradictions.Select(c => $"{c.Claim} {c.Proof} {c.PlaceId ?? "-"}")));
             Assert.AreEqual(ThreadState.Tremble, data.FindPlace("room5").Thread);
             Assert.AreEqual(ThreadState.None, data.FindPlace("room3").Thread);
-            CollectionAssert.AreEquivalent(new[] { "s_board_003", "s_talk_001", "s_bell_002" }, data.DemonViewLines);
+            CollectionAssert.AreEquivalent(new[] { "s_board_003", "s_talk_001", "s_bell_002", "s_accuse2_002" }, data.DemonViewLines);
             Assert.AreEqual(1, data.PendingDirections);
         }
 
@@ -72,6 +72,51 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Calls, "모순,note7,1,s_apology,has:note2", "모순,note7,1,s_apology,", "invest.conditions")]
         [TestCase(InvestigationLoader.Rebuttals, "택일", "아무거나", "invest.rebuttal")]
         [TestCase(InvestigationLoader.Rebuttals, "note4,택일", ",택일", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "r1,who", "r1,whom", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "r2,who", "r1,who", "invest.duplicate")]
+        [TestCase(InvestigationLoader.Rebuttals, "r1,who,cook", "r1,who,room8", "invest.reference")]
+        [TestCase(InvestigationLoader.Rebuttals, "r1,who,cook", "r1,who,postman", "invest.reference")]
+        [TestCase(InvestigationLoader.Rebuttals, "r3,why,note12", "r3,why,note4", "invest.reference")]
+        [TestCase(InvestigationLoader.Rebuttals, "r3,why,note12", "r3,why,note7", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "r3,why,note12", "r3,why,*", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "r4,where,room10", "r4,where,room12", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "\"note4, note8\",전부", "note4,전부", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "\"note4, note8\"", "\"note4, note4\"", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "\"note4, note8\"", "\"note4, note88\"", "invest.reference")]
+        [TestCase(InvestigationLoader.Rebuttals, "note10,택일,note10", "note10,택일,note1", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "note10,택일,note10", "note10,택일,", "invest.source_count")]
+        [TestCase(InvestigationLoader.Rebuttals, "r6,who,gardener,꽃밖에 모르는 사람이다.,,오지목,,\n", "", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "r8,where,*", "r8,where,room8", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "꽃밖에 모르는 사람이다.,,오지목", "꽃밖에 모르는 사람이다.,note1,오지목", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rebuttals, "꽃밖에 모르는 사람이다.", "", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.Rules, "betLose,3", "betLose,0", "invest.rule")]
+        [TestCase(InvestigationLoader.Rules, "betLose,3,반 마디\n", "", "invest.rule")]
+        [TestCase(InvestigationLoader.Memos, "편지,,,,,cook,,,O", "편지,,,,,cook,,,", "invest.rebuttal")]
+        [TestCase(InvestigationLoader.CallTable, "반론승리,r3,s_price\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "진행,note4첫제출,s_half_rope\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "진행,note4첫제출", "진행,note5첫제출", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "진행,win,s_burn → s_dawn\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "진행,miss,s_miss\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.CallTable, "선언,gardener", "선언,postman", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "s_named()", "s_nothing()", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "['note4', 'note8'].every(has)", "['note4', 'note88'].every(has)", "invest.reference")]
+        [TestCase(InvestigationLoader.CallTable, "['note4', 'note8'].every(has)", "['note4', 'note5'].every(has)", "invest.conditions")]
+        [TestCase(InvestigationLoader.CallTable, "['note4', 'note8'].every(has)", "['note4', 'note8'].some(has)", "invest.source")]
+        [TestCase(InvestigationLoader.Calls, "지목,cook,4,s_accuse2,", "지목,cook,4,s_accuse2,has:note4", "invest.calls")]
+        [TestCase(InvestigationLoader.Chapter, "miss_person,gardener", "miss_person,postman", "invest.reference")]
+        [TestCase(InvestigationLoader.Chapter, "miss_person,gardener", "miss_person,cook", "invest.chapter")]
+        [TestCase(InvestigationLoader.Chapter, "miss_person,gardener\n", "", "invest.calls")]
+        [TestCase(InvestigationLoader.Chapter, "end_label,샘플 이야기 끝", "end_label,", "invest.chapter")]
+        [TestCase(InvestigationLoader.Chapter, "end_label,샘플 이야기 끝\n", "", "invest.chapter")]
+        [TestCase(InvestigationLoader.CallTable, "선언,gardener,s_bet_gardener", "선언,gardener,s_bet", "invest.calls")]
+        [TestCase(InvestigationLoader.Cues, "s_tower_002,place", "s_tower_001,place", "invest.cue")]
+        [TestCase(InvestigationLoader.Cues, "이제 식당 차례야.", "이제 종탑 차례야.", "invest.source")]
+        [TestCase(InvestigationLoader.Cues, "caption,\"식당 앞", "caption,\"식당 뒤", "invest.source")]
+        [TestCase(InvestigationLoader.Lines, "s_miss_002", "s_miss_009", "invest.line")]
+        [TestCase(InvestigationLoader.Lines, "played:s_named", "", "invest.line")]
+        [TestCase(InvestigationLoader.Lines, "bona", "nobody", "invest.reference")]
+        [TestCase(InvestigationLoader.Lines, "꽃이 시드는구나.", "꽃이 시들었구나.", "invest.source")]
+        [TestCase(InvestigationLoader.Lines, ",keeper,", ",aru,", "invest.source")]
         [TestCase(InvestigationLoader.Rebuttals, "s_win", "s_found", "invest.call")]
         [TestCase(InvestigationLoader.Spots, "80, 60", "80", "invest.number")]
         [TestCase(InvestigationLoader.Spots, "s_found", "", "invest.call")]
@@ -83,7 +128,7 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.CallTable, "첫방문,room5", "첫방문,room55", "invest.reference")]
         [TestCase(InvestigationLoader.CallTable, "조사,room10_1", "조사,room10_7", "invest.reference")]
         [TestCase(InvestigationLoader.Memos, "시작", "처음", "invest.memo")]
-        [TestCase(InvestigationLoader.Memos, "note3,,,cook", "note3,,,nobody", "invest.reference")]
+        [TestCase(InvestigationLoader.Memos, "note3,,cook", "note3,,nobody", "invest.reference")]
         [TestCase(InvestigationLoader.SceneTable, "시작,2,3", "시작,2,4", "invest.scene")]
         [TestCase(InvestigationLoader.SceneTable, "시작,2,3", "시작,3,3", "invest.scene")]
         [TestCase(InvestigationLoader.Directions, "s_board,3", "s_board,9", "invest.direction")]
@@ -116,7 +161,7 @@ namespace Soulstake.Investigation.Tests
         [TestCase(InvestigationLoader.Memos, "\"note2, note6\"", "\"note2, note66\"", "invest.reference")]
         [TestCase(InvestigationLoader.Memos, "필요하다,2,,note3", "필요하다,2,,note33", "invest.reference")]
         [TestCase(InvestigationLoader.Memos, "필요하다,2,,note3", "필요하다,2,,note2", "invest.reference")]
-        [TestCase(InvestigationLoader.Memos, "cook,,조사", "cook,,시작", "invest.source_count")]
+        [TestCase(InvestigationLoader.Memos, "cook,,,조사", "cook,,,시작", "invest.source_count")]
         [TestCase(InvestigationLoader.Spots, "밧줄,note4", "밧줄,", "invest.source_count")]
         [TestCase(InvestigationLoader.Spots, "화분,", "화분,note4", "invest.source_count")]
         [TestCase(InvestigationLoader.Spots, "밧줄,note4", "밧줄,note44", "invest.reference")]
@@ -184,7 +229,7 @@ namespace Soulstake.Investigation.Tests
         }
 
         [Test]
-        public void PlainCells_AreReadDirectly_AndLaterStepsNeverAre()
+        public void PlainCells_AreReadDirectly_AndUnknownCallsNeverAre()
         {
             var data = InvestigationTestData.Load();
             string Scenes(string action, string key) => string.Join(" ", data.Calls.Where(c => c.Action == action && c.Key == key).Select(c => c.Scene));
@@ -196,10 +241,13 @@ namespace Soulstake.Investigation.Tests
             Assert.AreEqual("s_counter", Scenes(CallAction.Contradiction, "note3"));
             Assert.AreEqual("s_key_lie s_apology", Scenes(CallAction.Contradiction, "note6"));
             Assert.AreEqual("s_later s_defeat", Scenes(CallAction.Progress, CallAction.Later) + " " + Scenes(CallAction.Progress, CallAction.Defeat));
-            // Rebuttals, and what comes with them, are for later steps.
-            foreach (var later in new[] { "s_win", "s_named" }) CollectionAssert.DoesNotContain(data.Calls.Select(c => c.Scene), later);
-            Assert.IsFalse(CallAction.IsActive(CallAction.Progress, "fail"));
-            Assert.IsFalse(CallAction.IsActive("반론승리", "r1"));
+            Assert.AreEqual("s_silence s_named s_quiet", Scenes(CallAction.Rebuttal, "r2"));
+            Assert.AreEqual("s_burn s_dawn", Scenes(CallAction.Progress, CallAction.Victory));
+            Assert.AreEqual("s_half_rope", Scenes(CallAction.Progress, CallAction.FirstProofKey("note4")));
+            Assert.AreEqual("s_bet_gardener", Scenes(CallAction.Declaration, "gardener"));
+            // A row of the table that belongs to no rule of the game.
+            Assert.AreEqual("", Scenes(CallAction.Progress, "reveal"));
+            Assert.IsFalse(CallAction.IsActive(CallAction.Progress, "reveal"));
         }
 
         [TestCase("심문,note6,2,s_note6_shelf,seen:room3_2", "심문,note6,2,s_note6_shelf,has:note6", "seen('room3', 2)", "has('note6')")]
@@ -253,7 +301,7 @@ namespace Soulstake.Investigation.Tests
                 Scenario = content.Scenes.Scenario.bytes,
                 Strings = bytes(strings),
                 Characters = content.Scenes.Characters.bytes,
-                Overlay = bytes($"anchor_text,anchor_scene,anchor_step,expect_cmd,op,cmd,target,arg1,arg2,wait,qa_ref,status\n{hidden},,,say,hide,,,,,,,{status}\n"),
+                Overlay = bytes(content.Scenes.Overlay.text + $"{hidden},,,say,hide,,,,,,,{status}\n"),
                 SceneCollection = true
             }, VnStagingMode.Approved, report);
             Assert.IsNotNull(scenario, string.Join("\n", report.Issues));

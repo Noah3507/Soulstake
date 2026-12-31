@@ -198,6 +198,98 @@ namespace Soulstake.Investigation
             if (!s.PlayedScenes.Remove(Data.RevealScene)) s.PlayedScenes.Add(Data.RevealScene);
         });
 
+        // The final accusation. Every answer is read from the table of rebuttals.
+
+        private List<InvestigationRebuttal> Normal => Data.Rebuttals.FindAll(r => r.Normal);
+
+        /// <summary>Stands before the right person with nothing accused yet. Gives no memo.</summary>
+        public void AtTheAccusation() => StartWith(ForgetDeduction);
+
+        /// <summary>The same, with every memo the rebuttals ask for except the one the companion brings.</summary>
+        public void GiveProofs() => StartWith(s =>
+        {
+            ForgetDeduction(s);
+            AddProofs(s);
+        });
+
+        /// <summary>Everything right is chosen and the bet is on, and this many rebuttals are solved. The next bet goes on from there.</summary>
+        public void SolveRebuttals(int count) => StartWith(s => Solve(s, count));
+
+        /// <summary>One of several memos is given, and the others are owned.</summary>
+        public void SolveHalfARebuttal() => StartWith(s =>
+        {
+            Solve(s, 0);
+            var questions = DeductionRules.Questions(Data, s);
+            var at = questions.FindIndex(q => q.Rebuttal.Kind == RebuttalKind.All);
+            Solve(s, at);
+            Give(s, questions[at], 1);
+        });
+
+        /// <summary>The demon's next question brings the companion first.</summary>
+        public void BeforeSupport() => StartWith(s =>
+        {
+            Solve(s, 0);
+            Solve(s, DeductionRules.Questions(Data, s).FindIndex(q => q.Rebuttal.Support != null));
+        });
+
+        /// <summary>Everything is proven and only the ending is left.</summary>
+        public void BeforeEnding() => SolveRebuttals(Normal.Count);
+
+        public void Defeated() => StartWith(s => s.Incense = 0);
+
+        private void ForgetDeduction(InvestigationState state)
+        {
+            var actions = new[] { CallAction.Accusation, CallAction.Declaration, CallAction.Rebuttal };
+            var steps = new[] { CallAction.Victory, CallAction.Rescue };
+            var scenes = Data.Calls.Where(c => actions.Contains(c.Action) || c.Action == CallAction.Progress && (steps.Contains(c.Key) || CallAction.FirstProofMemo(c.Key) != null))
+                .Select(c => c.Scene).ToList();
+            state.PlayedScenes.RemoveAll(scenes.Contains);
+            state.Deduction = new DeductionState();
+            state.Memos.RemoveAll(m => Normal.Exists(r => r.Support == m));
+            if (state.Incense == 0) state.Incense = Data.MaxIncense;
+            state.Detective = Data.FindPerson(Normal.Find(r => r.Stage == RebuttalStage.Who).Target).PlaceId;
+        }
+
+        private void AddProofs(InvestigationState state) => state.Memos.AddRange(Normal.SelectMany(r => r.Proofs)
+            .Concat(Normal.Where(r => r.Stage == RebuttalStage.Why).Select(r => r.Target)).Distinct()
+            .Where(m => !state.Memos.Contains(m) && !Normal.Exists(r => r.Support == m)).ToList());
+
+        private void Solve(InvestigationState state, int count)
+        {
+            ForgetDeduction(state);
+            AddProofs(state);
+            string[] Right(RebuttalStage stage) => Normal.Where(r => r.Stage == stage).Select(r => r.Target).Distinct().ToArray();
+            var chosen = state.Deduction;
+            chosen.Suspect = Right(RebuttalStage.Who)[0];
+            chosen.Motive = Right(RebuttalStage.Why)[0];
+            chosen.Places.AddRange(Right(RebuttalStage.Where));
+            chosen.Bets.Add(chosen.Suspect);
+            Play(state, CallAction.Accusation, chosen.Suspect);
+            Play(state, CallAction.Declaration, chosen.Suspect);
+            foreach (var question in DeductionRules.Questions(Data, state).Take(count))
+            {
+                Give(state, question, question.Rebuttal.Kind == RebuttalKind.All ? question.Rebuttal.Proofs.Length : 1);
+                Play(state, CallAction.Rebuttal, question.Rebuttal.Id);
+            }
+        }
+
+        private void Give(InvestigationState state, Question question, int count)
+        {
+            var rebuttal = question.Rebuttal;
+            state.Deduction.Announced.Add(question.Key);
+            if (rebuttal.Support != null)
+            {
+                state.Memos.Add(rebuttal.Support);
+                Play(state, CallAction.Progress, CallAction.Rescue);
+            }
+            var proofs = rebuttal.Proofs.Where(state.Memos.Contains).Take(count).ToList();
+            state.Deduction.Given.AddRange(proofs.Select(m => DeductionRules.GivenKey(rebuttal, m)));
+            if (rebuttal.Kind == RebuttalKind.All) Play(state, CallAction.Progress, CallAction.FirstProofKey(proofs[0]));
+        }
+
+        private void Play(InvestigationState state, string action, string key) =>
+            state.PlayedScenes.AddRange(DeductionRules.Rest(Data, state, action, key));
+
         private IEnumerable<CallCondition> TalkConditions() =>
             Data.Calls.Where(c => c.Action == CallAction.Progress && c.Key == CallAction.DemonTalk).SelectMany(c => c.All.Concat(c.Any));
 
@@ -233,7 +325,19 @@ namespace Soulstake.Investigation
                 AddButton("조사 기록 모두 채우기 (메모 제외)", ExamineEverything);
                 AddButton("향 바꾸기 (가득, 절반, 부족)", ChangeIncense);
                 AddButton("향을 반 마디만 남기기", NearlyDefeated);
+                AddButton("향이 다 탄 상태로 (패배 화면)", Defeated);
                 if (Data.RevealScene != null) AddButton("악령의 이름 공개 전/후 바꾸기", ToggleNameReveal);
+                AddInfo("확정 추리\n옳은 상대 앞에서 시작합니다. 확정 추리를 누르고 내기를 걸면 이어집니다.");
+                AddButton("확정 추리 직전 (메모는 지금 그대로)", AtTheAccusation);
+                AddButton("확정 추리 직전 (필요한 메모 모두 보유)", GiveProofs);
+                for (var i = 0; i < Normal.Count; i++)
+                {
+                    var solved = i;
+                    AddButton($"반론 {i + 1} 직전", () => SolveRebuttals(solved));
+                }
+                if (Normal.Exists(r => r.Kind == RebuttalKind.All)) AddButton("여러 장 반론에서 한 장만 낸 상태", SolveHalfARebuttal);
+                if (Normal.Exists(r => r.Support != null)) AddButton("지원 메모를 받기 직전", BeforeSupport);
+                AddButton("결말 직전", BeforeEnding);
             }
 
             var text = new StringBuilder();
@@ -290,6 +394,7 @@ namespace Soulstake.Investigation
                         $"\n메모 {state.Memos.Count}장, 향 {state.Incense}/{Data.MaxIncense} (반 마디)" +
                         $"\n조사 {state.Examined.Count}/{Data.Spots.Count}곳, 해결한 모순 {state.Solved.Count}개, 남은 예약 대화 {session.WaitingAnswers.Count}건" +
                         $"\n마지막 모순 판정: {VerdictName(session.LastVerdict)}" +
+                        $"\n증명한 반론 {DeductionRules.SolvedCount(Data, state)}/{Normal.Count}, 지금 반론 {session.Asked?.Rebuttal.Id ?? "-"}, 마지막 응수 {session.LastRebuttal?.Outcome.ToString() ?? "-"}" +
                         $"\n호감도 {string.Join(", ", state.Favor.Select(f => f.Person + " " + f.Value))}" +
                         $"\n끝난 장면 {state.PlayedScenes.Count}개, 악령의 이름 {(InvestigationRules.NameRevealed(Data, state) ? "공개 후" : "공개 전")}" +
                         $"\n진행 {_player.Phase}, 화면 {_player.Screen}, 시점 {(_player.LookMoving ? "전환 중" : _player.LookingUp ? "악령" : "판")}, 입력 {(_player.TakesInput ? "받음" : "막음")}";

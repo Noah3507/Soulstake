@@ -30,15 +30,17 @@ namespace Soulstake.Investigation
     }
 
     /// <summary>One playthrough. The only place that changes <see cref="InvestigationState"/>.</summary>
-    public sealed class InvestigationSession
+    public sealed partial class InvestigationSession
     {
         private const string Hit = "hit", Miss = "miss";
 
-        /// <summary>Scenes that broke off with an error. Broken data would fail every time, so they are not started again.</summary>
+        /// <summary>Scenes that broke off with an error. Broken data would fail every time, so they are not started again.
+        /// Not for the way through the final accusation, see <see cref="NextWaiting"/>.</summary>
         private readonly HashSet<string> _broken = new HashSet<string>();
         private List<DemonLine> _lines = new List<DemonLine>();
         private int _nextLine;
-        private int _nextMiss;
+        /// <summary>How often each kind of remark has been made, so its lines take turns.</summary>
+        private readonly Dictionary<string, int> _remarks = new Dictionary<string, int>();
         private DemonLine _lastLine;
         private string _verdict;
 
@@ -51,8 +53,8 @@ namespace Soulstake.Investigation
         /// <summary>The last contradiction, for the review panel.</summary>
         public VerdictResult? LastVerdict { get; private set; }
         public bool Defeated => InvestigationRules.IsDefeated(State);
-        /// <summary>Neither while scenes play nor after the defeat can anything be done.</summary>
-        private bool Closed => State.Request.Active || Defeated;
+        /// <summary>Neither while scenes play nor after the end, good or bad, can anything be done.</summary>
+        private bool Closed => State.Request.Active || Defeated || Won;
         /// <summary>Why the last action that was allowed could not start. Null when it did, or when it was not allowed.</summary>
         public string Problem { get; private set; }
 
@@ -155,7 +157,7 @@ namespace Soulstake.Investigation
                 : answer.PlaceId == null || answer.PlaceId == State.Detective ? InvestigationRules.Answer(Data, State, claim, _broken)
                 : InvestigationRules.Scenes(Data, State, CallAction.Progress, CallAction.Later);
             scenes.RemoveAll(_broken.Contains);
-            LastVerdict = verdict = new VerdictResult(claim, correct, correct && State.Solved.Count == 1, before, State.Incense, Defeated, scenes);
+            LastVerdict = verdict = new VerdictResult(claim, correct, correct && IsFirstSuccess, before, State.Incense, Defeated, scenes);
             return true;
         }
 
@@ -233,16 +235,18 @@ namespace Soulstake.Investigation
             return Words(FirstLine);
         }
 
-        /// <summary>
-        /// What the demon says about a wrong contradiction, or null when the table has nothing. Only those lines, in
-        /// turn: the order for clicks would lead on to something else.
-        /// </summary>
-        public string SayMissLine()
+        /// <summary>What the demon says about a wrong contradiction, or null when the table has nothing.</summary>
+        public string SayMissLine() => SayRemark(Miss);
+
+        /// <summary>Only the lines of this key, in turn: the order for clicks would lead on to something else.</summary>
+        private string SayRemark(string key)
         {
-            var lines = Data.DemonLines.FindAll(l => l.Key == Miss);
+            var lines = Data.DemonLines.FindAll(l => l.Key == key);
             if (lines.Count == 0) return null;
             State.DemonHasSpoken = true;
-            return Words(lines[_nextMiss++ % lines.Count]);
+            _remarks.TryGetValue(key, out var said);
+            _remarks[key] = said + 1;
+            return Words(lines[said % lines.Count]);
         }
 
         /// <summary>Casual before the name is revealed, polite afterwards.</summary>

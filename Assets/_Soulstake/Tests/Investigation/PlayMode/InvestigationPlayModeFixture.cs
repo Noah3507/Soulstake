@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Soulstake.VisualNovel;
@@ -27,6 +28,8 @@ namespace Soulstake.Investigation.Tests
         private InputSettings.BackgroundBehavior _background;
         private InputSettings.EditorInputBehaviorInPlayMode _editorInput;
 
+        private List<InputDevice> _real;
+
         private bool _novelFirst;
 
         protected VnRunner Runner => _player.Vn.Runner;
@@ -41,6 +44,9 @@ namespace Soulstake.Investigation.Tests
             _editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            // A button that is really held down, on this computer, must not reach the game.
+            _real = InputSystem.devices.Where(d => d.enabled && (d is Keyboard || d is Pointer)).ToList();
+            foreach (var device in _real) InputSystem.DisableDevice(device);
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _mouse = InputSystem.AddDevice<Mouse>();
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
@@ -56,6 +62,7 @@ namespace Soulstake.Investigation.Tests
         {
             InputSystem.RemoveDevice(_keyboard);
             InputSystem.RemoveDevice(_mouse);
+            foreach (var device in _real.Where(d => d.added)) InputSystem.EnableDevice(device);
             InputSystem.settings.backgroundBehavior = _background;
             InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
             if (_player != null) Object.Destroy(_player.transform.root.gameObject);

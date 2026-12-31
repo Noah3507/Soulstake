@@ -36,6 +36,7 @@ namespace Soulstake.Investigation
         public event Action AskClicked;
         public event Action<Approach> ApproachClicked;
         public event Action NotebookClicked;
+        public event Action AccuseClicked;
 
         /// <summary>Asked before a press and again before a click counts.</summary>
         public Func<bool> InputOpen { get; set; }
@@ -59,7 +60,7 @@ namespace Soulstake.Investigation
             bool Open() => InputOpen != null && InputOpen();
             _search.Bind(Open, () => SearchClicked?.Invoke());
             _ask.Bind(Open, () => AskClicked?.Invoke());
-            _accuse.Bind(Open, () => { });
+            _accuse.Bind(Open, () => AccuseClicked?.Invoke());
             _notebook.Bind(Open, () => NotebookClicked?.Invoke());
             foreach (var approach in Approaches) ApproachButton(approach).Bind(Open, () => ApproachClicked?.Invoke(approach));
         }
@@ -95,7 +96,8 @@ namespace Soulstake.Investigation
 
             var searchable = data.Spots.Exists(s => s.PlaceId == _place);
             _search.Show(InvestigationText.Search, searchable ? "" : InvestigationText.NothingToSearch, searchable);
-            _accuse.Show(InvestigationText.Accuse, InvestigationText.NotReady, false);
+            var accusation = InvestigationText.Reason(DeductionRules.CanAccuse(state, Person));
+            _accuse.Show(InvestigationText.Accuse, accusation, accusation == null);
             _ask.gameObject.SetActive(Person != null);
             _talk.SetActive(Person != null && Person.HasFavor);
             if (Person != null)

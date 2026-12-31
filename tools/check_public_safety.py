@@ -5,10 +5,12 @@
   python tools/check_public_safety.py --since origin/main  every version added by the branch (before a push)
   python tools/check_public_safety.py --all                tracked and untracked files in the working tree
   python tools/check_public_safety.py --text FILE          a PR body or report before posting it
-  python tools/check_public_safety.py --install-hook       run the staged check on every commit
+  python tools/check_public_safety.py --install-hook       stop every commit and push that fails, on this computer
+  python tools/check_public_safety.py --push               what a push would add, as the pre-push hook of git tells it
 
-Limits: only the tables and planning documents are compared. A sentence that exists nowhere but in the web prototype
-(an .html file) is not found, so nobody may copy text from it into public files.
+Limits: tables, planning documents and the longer sentences of the web prototype are compared. A short phrase that
+exists nowhere but in the prototype is not found, and neither is a solution told in ordinary words, so people read
+every public text as well.
 
 Findings name the file and the kind of problem, never the private text itself.
 Exit codes: 0 pass, 1 problem found, 2 the check could not run.
@@ -67,7 +69,7 @@ INVESTIGATION = {
     "조사점": ({"장소", "번호", "대상", "메모"}, {"대상": "text"}),
     "메모": ({"ID", "내용", "필요 메모", "선행 모순"}, {"내용": "text"}),
     "모순": ({"주장", "반증", "장면 장소", "반박 후 장면"}, {}),
-    "반론": ({"반론 ID", "대상", "발언", "제출 메모"}, {"발언": "text"}),
+    "반론": ({"반론 ID", "단계", "대상", "발언", "제출 메모", "지원"}, {"발언": "text"}),
     "악령 대사": ({"이름 공개 전", "이름 공개 후"}, {"이름 공개 전": "text", "이름 공개 후": "text"}),
     "규칙": ({"키", "값"}, {}),
 }
@@ -76,11 +78,19 @@ INVESTIGATION = {
 INTERFACE_TEXT = {
     ("Assets/_Soulstake/Scripts/Investigation/Runtime/View/InvestigationText.cs", "NothingToRecall"):
         "dd3862e9842ac4c2c0fd86abd7c6f414611006a4b1f5a4e294dab62e6981f52e",
+    ("Assets/_Soulstake/Scripts/Investigation/Runtime/View/InvestigationText.cs", "Concede"):
+        "744cd48e8029d2716a993868f642b7efd9584e9b33a7957a7cec64ec960c22dd",
 }
 # IDs of one secret pair this close together count as the pair itself.
 PAIR_DISTANCE = 120
 # This many real roads in one file count as a copy of the map.
 ROADS_IN_A_MAP = 3
+# This many rebuttals one after the other in their real order count as the course of the last argument.
+REBUTTALS_IN_ORDER = 3
+# Place IDs up to this far apart belong to one list. A list of exactly the places of the solution gives it away.
+LIST_DISTANCES = (40, PAIR_DISTANCE)
+# A sentence of the web prototype has at least this many characters. Shorter ones are mostly words of the interface.
+PROTOTYPE_SENTENCE = 15
 
 
 class CheckError(Exception):
@@ -213,6 +223,20 @@ def document_lines(root):
     return lines
 
 
+def prototype_lines(root):
+    """Longer Korean sentences of the web prototypes: string literals and texts between tags."""
+    lines = set()
+    for folder, _, files in os.walk(os.path.join(root, "_private", "investigation")):
+        for file in files:
+            if file.lower().endswith((".html", ".htm")):
+                with open(os.path.join(folder, file), "rb") as f:
+                    text = decode(f.read()) or ""
+                for part in re.findall(r"[^\"'`<>{}$\n]+", text):
+                    if len(squeeze(part)) >= PROTOTYPE_SENTENCE and len(re.findall("[가-힣]", part)) >= PROTOTYPE_SENTENCE // 2:
+                        lines.add(part.strip())
+    return lines
+
+
 def without_interface_text(name, text):
     """Drops the exact declaration of each listed constant from its own file. A second copy there still counts."""
     for (path, constant), digest in INTERFACE_TEXT.items():
@@ -244,8 +268,11 @@ def secret_pairs(chapters):
                 claims.setdefault(scene, set()).add(claim)
         reactions |= {frozenset((a, b)) for together in claims.values() for a in together for b in together}
         for row in tables["반론"]:
-            memos = ids(row["제출 메모"])
+            memos = ids(row["제출 메모"]) + ids(row["지원"])
             answers |= {frozenset((key, m)) for m in memos for key in [row["반론 ID"], *ids(row["대상"]), *memos]}
+        # The motive and the places of the case, whichever rebuttal asks for them.
+        solved = {stage: {row["대상"] for row in tables["반론"] if row["단계"] == stage and row["대상"] != "*"} for stage in ("why", "where")}
+        answers |= {frozenset((motive, place)) for motive in solved["why"] for place in solved["where"]}
         for row in tables["장소"]:
             roads |= {frozenset((row["장소 ID"], other)) for other in ids(row["인접 칸"])}
         for row in tables["메모"]:
@@ -253,6 +280,21 @@ def secret_pairs(chapters):
         for row in tables["조사점"]:
             unlocks |= {frozenset((row["장소"] + "_" + row["번호"], memo)) for memo in ids(row["메모"])}
     return tuple({p for p in pairs if len(p) == 2} for pairs in (answers, roads, unlocks, reactions))
+
+
+def solutions(chapters):
+    """
+    ([(all place IDs, places of the solution)], [rebuttal IDs in the order they are asked]) of every chapter.
+    Neither shows in pairs: two of the places are an ordinary road, and two rebuttals say nothing yet.
+    """
+    places, orders = [], []
+    for tables in chapters.values():
+        asked = [row for row in tables["반론"] if (row["제출 메모"] or "").strip()]
+        answer = {row["대상"] for row in asked if row["단계"] == "where"}
+        if len(answer) >= 2:
+            places.append(({row["장소 ID"] for row in tables["장소"]}, answer))
+        orders.append([row["반론 ID"] for stage in ("who", "why", "where") for row in asked if row["단계"] == stage])
+    return places, orders
 
 
 class PrivateFiles:
@@ -316,11 +358,12 @@ class Checker:
         self.root = root
         self.words = private_words(root)
         self.chapters = read_investigation(root)
-        words = (self.words or set()) | investigation_words(self.chapters) | document_lines(root)
+        words = (self.words or set()) | investigation_words(self.chapters) | document_lines(root) | prototype_lines(root)
         # Plain IDs are looked up among the words of a file. Everything else is searched for.
         self.ids = {w for w in words if re.fullmatch(r"\w+", w, re.A)}
         self.matchers = [matcher(w) for w in words - self.ids]
         self.answers, self.roads, self.unlocks, self.reactions = secret_pairs(self.chapters)
+        self.places, self.orders = solutions(self.chapters)
         self.files = PrivateFiles(root)
         self.guids = self.local_guids()
         self.personal = [os.path.abspath(root).replace("\\", "/").lower()]
@@ -362,6 +405,33 @@ class Checker:
         return sum(any(abs(a - b) <= PAIR_DISTANCE for a in places.get(x, ()) for b in places.get(y, ()))
                    for x, y in map(tuple, pairs))
 
+    @staticmethod
+    def lists(text, wanted, distance):
+        """The wanted IDs of a text in the order they stand, split where they are further apart than the distance."""
+        found, last = [], None
+        for token in re.finditer(r"\w+", text, re.A):
+            if token[0] in wanted:
+                if last is None or token.start() - last > distance:
+                    found.append([])
+                found[-1].append(token[0])
+                last = token.end()
+        return found
+
+    def names_the_places(self, text):
+        return any(set(found) == answer for every, answer in self.places for distance in LIST_DISTANCES
+                   for found in self.lists(text, every, distance))
+
+    def tells_the_order(self, text):
+        for order in self.orders:
+            for found in self.lists(text, set(order), PAIR_DISTANCE):
+                # The same ID twice in a row is still one step.
+                found = [f for i, f in enumerate(found) if i == 0 or f != found[i - 1]]
+                for i in range(len(found) - REBUTTALS_IN_ORDER + 1):
+                    for j in range(len(order) - REBUTTALS_IN_ORDER + 1):
+                        if found[i:i + REBUTTALS_IN_ORDER] == order[j:j + REBUTTALS_IN_ORDER]:
+                            return True
+        return False
+
     def path(self, name):
         # Resource files are named after their ID.
         if self.count_private(name.replace("TODO_", "")):
@@ -394,6 +464,10 @@ class Checker:
             self.add(name, f"실제 시나리오의 문장 또는 ID {hits}종")
         if self.count_pairs(text, self.answers):
             self.add(name, "실제 추리 정답 조합")
+        if self.names_the_places(text):
+            self.add(name, "실제 정답 장소의 나열")
+        if self.tells_the_order(text):
+            self.add(name, "실제 반론 순서")
         if self.count_pairs(text, self.unlocks):
             self.add(name, "실제 해금 조건 또는 메모 획득처")
         if self.count_pairs(text, self.reactions):
@@ -454,15 +528,39 @@ def raw_entries(raw):
     return entries
 
 
+HOOK = '#!/bin/sh\nexec python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py"\n'
+# Git LFS has a pre-push hook of its own. It is kept, and gets the same list of refs afterwards.
+PUSH_HOOK = """#!/bin/sh
+refs=$(cat)
+[ -n "$refs" ] || exit 0
+printf '%s\\n' "$refs" | python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py" --push || exit 1
+next="$(dirname "$0")/pre-push.next"
+[ -f "$next" ] || exit 0
+printf '%s\\n' "$refs" | "$next" "$@"
+"""
+
+
 def install_hook(root):
-    hook = git(root, "rev-parse", "--git-path", "hooks/pre-commit").decode().strip()
-    hook = os.path.join(root, hook)
-    if os.path.exists(hook):
-        raise CheckError("이미 pre-commit hook이 있어 바꾸지 않았습니다.")
-    with open(hook, "w", encoding="utf-8", newline="\n") as f:
-        f.write('#!/bin/sh\nexec python "$(git rev-parse --show-toplevel)/tools/check_public_safety.py"\n')
-    os.chmod(hook, 0o755)
-    print("pre-commit hook을 설치했습니다.")
+    commit, push, after = (os.path.join(root, git(root, "rev-parse", "--git-path", "hooks/" + name).decode().strip())
+                           for name in ("pre-commit", "pre-push", "pre-push.next"))
+    if os.path.exists(commit) or os.path.exists(after):
+        raise CheckError("이미 hook이 있어 바꾸지 않았습니다.")
+    if os.path.exists(push):
+        os.rename(push, after)
+    for hook, text in ((commit, HOOK), (push, PUSH_HOOK)):
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.chmod(hook, 0o755)
+    print("pre-commit과 pre-push hook을 설치했습니다.")
+
+
+def pushed(lines):
+    """The commits of a push that no remote has yet, one list of revisions for each ref. Deleted refs add nothing."""
+    refs = [line.split() for line in lines if line.strip()]
+    if any(len(ref) != 4 for ref in refs):
+        raise CheckError("Push할 내용을 읽을 수 없습니다.")
+    return [(ref[1], [ref[1], "--not", "--remotes"]) for ref in refs if ref[1].strip("0")]
 
 
 def main(argv=None):
@@ -471,7 +569,8 @@ def main(argv=None):
     mode.add_argument("--since", metavar="BASE", help="BASE 이후 브랜치의 모든 커밋")
     mode.add_argument("--all", action="store_true", help="작업 폴더의 추적 파일과 추적 후보")
     mode.add_argument("--text", metavar="FILE", help="공개할 글 하나")
-    mode.add_argument("--install-hook", action="store_true", help="커밋할 때 자동 검사")
+    mode.add_argument("--install-hook", action="store_true", help="커밋과 Push를 자동 검사")
+    mode.add_argument("--push", action="store_true", help="Push할 새 커밋. pre-push hook이 사용")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -498,18 +597,24 @@ def main(argv=None):
             checker.metas(files, set(files))
             count = len(files)
         else:
-            if args.since:
-                raw = git(root, "log", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--format=", args.since + "..HEAD")
-                tracked = set(names(git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")))
-                for message in git(root, "log", "--format=%B", args.since + "..HEAD").splitlines():
-                    checker.content("커밋 메시지", message)
+            if args.since or args.push:
+                ranges = pushed(sys.stdin) if args.push else [("HEAD", [args.since + "..HEAD"])]
             else:
-                raw = git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev")
-                tracked = set(names(git(root, "ls-files", "-z")))
-            entries = sorted(set(raw_entries(raw)))
-            checker.blobs(entries)
-            checker.metas([n for n, _ in entries if n in tracked], tracked)
-            count = len(entries)
+                ranges = [(None, None)]
+            count = 0
+            for tip, revisions in ranges:
+                if tip:
+                    raw = git(root, "log", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--format=", *revisions)
+                    tracked = set(names(git(root, "ls-tree", "-r", "-z", "--name-only", tip)))
+                    for message in git(root, "log", "--format=%B", *revisions).splitlines():
+                        checker.content("커밋 메시지", message)
+                else:
+                    raw = git(root, "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev")
+                    tracked = set(names(git(root, "ls-files", "-z")))
+                entries = sorted(set(raw_entries(raw)))
+                checker.blobs(entries)
+                checker.metas([n for n, _ in entries if n in tracked], tracked)
+                count += len(entries)
     except (CheckError, OSError) as error:
         print("검사 실패:", error)
         return 2

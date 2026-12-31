@@ -6,3 +6,5 @@ no_approach,s_cook1
 screen.room3,입구
 screen.room3_2,안쪽
 demon_named,s_named
+miss_person,gardener
+end_label,샘플 이야기 끝

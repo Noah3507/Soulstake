@@ -3,3 +3,4 @@ s_open,1,place,"천문대 앞, 비"
 s_board,3,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]
 s_talk,1,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]
 s_bell,2,stage,[시점: 그늘지기 쪽으로 전환 후 대사 시작]
+s_accuse,1,place,"식당 앞, 늦은 밤(흐린 불빛)"

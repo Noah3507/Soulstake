@@ -355,7 +355,7 @@ namespace Soulstake.Investigation.Tests
             var json = JsonUtility.ToJson(session.State);
             var copy = JsonUtility.FromJson<InvestigationState>(json);
             Assert.AreEqual(json, JsonUtility.ToJson(copy));
-            Assert.AreEqual(2, copy.Version);
+            Assert.AreEqual(3, copy.Version);
             Assert.AreEqual(1, InvestigationRules.Favor(copy, "gardener"));
             CollectionAssert.AreEqual(new[] { "room5_1" }, copy.Examined);
             CollectionAssert.AreEqual(new[] { "gardener:ask", "gardener:listen" }, copy.Tried);

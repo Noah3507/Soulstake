@@ -31,5 +31,20 @@
 모순,note7,"() => [has('note2') && 's_apology', 's_roof_lie']"
 진행,later,s_later
 진행,bad,s_defeat
-반론승리,r1,s_win
 진행,reveal,s_named
+조사,room8_1,s_letter
+반론승리,r1,s_win
+반론승리,r2,s_silence → s_named → s_quiet
+반론승리,r3,s_price
+반론승리,r4,s_tower
+반론승리,r5,"() => [has('note3') && 's_table_bell', 's_table'] → 외 통 수 → s_burn → s_dawn"
+진행,win,s_burn → s_dawn
+진행,fail,() => s_named() ? 's_slip_polite' : 's_slip'
+진행,miss,s_miss
+진행,rescue,"() => ['s_help', seen('room10', 1) && 's_help_tower', 's_help_end']"
+진행,note4첫제출,s_half_rope
+진행,note8첫제출,s_half_umbrella
+지목,cook,"() => [['note4', 'note8'].every(has) && ['s_review', seen('room8', 1) && 's_review_letter'], 's_accuse', 's_accuse2']"
+선언,cook,s_bet
+선언,gardener,s_bet_gardener
+시점,수사 중 그늘지기 발화,그늘지기가 말하면 → 고개를 들고 → 끝나면 되돌아온다

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace Soulstake.Investigation
 {
-    /// <summary>The cut-in of a solved contradiction. Picture, text and sound are placeholders set in the prefab.</summary>
+    /// <summary>A cut-in: one word on a band, for a solved contradiction or the turns of the final accusation. Picture, text and sound are placeholders set in the prefab.</summary>
     public sealed class VerdictView : MonoBehaviour
     {
         /// <summary>The band opens first and the word lands on it.</summary>
@@ -31,14 +31,16 @@ namespace Soulstake.Investigation
         public bool Done => _time >= _seconds;
         public float Seconds => _seconds;
 
+        public string Word => _text.text;
+
         /// <param name="hold">The part at the end that stands still.</param>
-        public void Play(float seconds, float hold)
+        public void Play(string word, float seconds, float hold)
         {
             _area.Bind(() => InputOpen != null && InputOpen(), () => Clicked?.Invoke());
             _seconds = seconds;
             _hold = hold;
             _time = 0;
-            _text.text = InvestigationText.Verdict;
+            _text.text = word;
             gameObject.SetActive(true);
             if (_sound != null) _audio.PlayOneShot(_sound, _volume);
             Step(0);
