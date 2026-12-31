@@ -10,7 +10,7 @@ namespace Soulstake.Investigation
     public enum NotebookTab { Memos, People, Overview }
 
     /// <summary>
-    /// The open notebook, also where a claim and its proof are chosen. The tab, the place filter and the choice are
+    /// The open notebook, also where a claim and its proof are chosen and where the demon is answered. The tab, the place filter and the choice are
     /// only a matter of the screen and are not saved.
     /// </summary>
     public sealed class NotebookView : MonoBehaviour
@@ -43,6 +43,11 @@ namespace Soulstake.Investigation
         [SerializeField] private float _memosTop = 169;
         [SerializeField] private float _peopleTop = 102;
         [SerializeField] private float _height = 626;
+        [Tooltip("While the demon is answered: the first row, and how far the filters move down.")]
+        [SerializeField] private float _answerTop = 219;
+        [SerializeField] private float _answerFilterShift = 50;
+        [Tooltip("A memo that was wrong in this rebuttal.")]
+        [SerializeField, Range(0, 1)] private float _refusedAlpha = 0.38f;
 
         private readonly List<InvestigationButton> _filters = new List<InvestigationButton>();
         private readonly List<NotebookCard> _memos = new List<NotebookCard>();
@@ -50,7 +55,11 @@ namespace Soulstake.Investigation
         private List<InvestigationPlace> _places = new List<InvestigationPlace>();
         private List<InvestigationMemo> _shown = new List<InvestigationMemo>();
         private InvestigationSession _session;
+        private float? _filterY;
+        /// <summary>The question whose filter and scroll position are kept.</summary>
+        private string _question, _questionFilter;
 
+        public event Action<string> MemoPresented;
         public event Action CloseClicked;
         public event Action ContradictClicked;
         public event Action SubmitClicked;
@@ -61,6 +70,8 @@ namespace Soulstake.Investigation
         public NotebookTab Tab { get; private set; }
         /// <summary>A claim and its proof are being chosen.</summary>
         public bool Choosing { get; private set; }
+        /// <summary>A rebuttal is being answered: a click on a memo presents it at once.</summary>
+        public bool Answering { get; private set; }
         /// <summary>Memo ID, or null while none is chosen.</summary>
         public string Claim { get; private set; }
         /// <summary>Memo ID, or null while none is chosen. Never without a claim.</summary>
@@ -107,7 +118,7 @@ namespace Soulstake.Investigation
         public void Open(InvestigationSession session, string filter)
         {
             _session = session;
-            Choosing = false;
+            Choosing = Answering = false;
             gameObject.SetActive(true);
             Show(NotebookTab.Memos, filter);
         }
@@ -117,16 +128,40 @@ namespace Soulstake.Investigation
         {
             _session = session;
             Choosing = true;
+            Answering = false;
             gameObject.SetActive(true);
             Show(NotebookTab.Memos, null);
         }
 
-        public void Close() => gameObject.SetActive(false);
+        /// <summary>
+        /// Every owned memo, to answer a rebuttal with. After a wrong one the same question comes back as it was left.
+        /// </summary>
+        public void OpenAnswer(InvestigationSession session, Question question)
+        {
+            var same = _session == session && _question == question.Key;
+            var position = same ? _answerScroll : Vector2.zero;
+            _session = session;
+            Choosing = false;
+            Answering = true;
+            gameObject.SetActive(true);
+            _question = question.Key;
+            Show(NotebookTab.Memos, same ? _questionFilter : null);
+            _answerScroll = _scroll.content.anchoredPosition = position;
+        }
+
+        private Vector2 _answerScroll;
+
+        public void Close()
+        {
+            if (Answering && Visible) _answerScroll = _scroll.content.anchoredPosition;
+            gameObject.SetActive(false);
+        }
 
         private void Show(NotebookTab tab, string filter)
         {
             Tab = tab;
             Filter = filter;
+            if (Answering) _questionFilter = filter;
             Claim = Proof = null;
             var data = _session.Data;
             var state = _session.State;
@@ -136,8 +171,8 @@ namespace Soulstake.Investigation
             _overviewTab.Show(InvestigationText.OverviewTab, null, true, tab == NotebookTab.Overview);
             InvestigationButton.Row(new[] { _memosTab, _peopleTab, _overviewTab }, _columnX[0], 16, 8);
             _close.Show(InvestigationText.Close);
-            foreach (var button in new[] { _memosTab, _peopleTab, _overviewTab, _close }) button.gameObject.SetActive(!Choosing);
-            _contradict.gameObject.SetActive(!Choosing && tab == NotebookTab.Memos);
+            foreach (var button in new[] { _memosTab, _peopleTab, _overviewTab, _close }) button.gameObject.SetActive(!Choosing && !Answering);
+            _contradict.gameObject.SetActive(!Choosing && !Answering && tab == NotebookTab.Memos);
             _contradict.Show(InvestigationText.Contradict);
             _choice.SetActive(Choosing);
             _giveUp.Show(InvestigationText.GiveUp);
@@ -150,7 +185,7 @@ namespace Soulstake.Investigation
             var bottom = Layout(_memos, memos.Count, (card, i) =>
             {
                 var id = memos[i].Id;
-                card.Bind(() => Choosing && Open(), () => Choose(id));
+                card.Bind(() => (Choosing || Answering && CanPresent(id)) && Open(), () => Click(id));
                 card.ShowSolved(state.Solved.Contains(id));
                 return card.Show(InvestigationText.Describe(data, memos[i]), memos[i].Text, null, id == newest, _cardWidth);
             });
@@ -165,7 +200,7 @@ namespace Soulstake.Investigation
             _overviewText.gameObject.SetActive(tab == NotebookTab.Overview);
             _overviewText.text = InvestigationText.OverviewEmpty;
 
-            var top = tab == NotebookTab.Memos && !Choosing ? _memosTop : _peopleTop;
+            var top = Answering ? _answerTop : tab == NotebookTab.Memos && !Choosing ? _memosTop : _peopleTop;
             var view = (RectTransform)_scroll.transform;
             // A little room above the first row, so nothing of it is cut off.
             view.anchoredPosition = new Vector2(0, -top + 8);
@@ -179,6 +214,8 @@ namespace Soulstake.Investigation
         {
             _places = Tab == NotebookTab.Memos && !Choosing ? _session.Data.Places.FindAll(p => InvestigationRules.OwnedMemos(_session.Data, _session.State, p.Id).Count > 0) : new List<InvestigationPlace>();
             InvestigationButton.Fill(_filters, _filterTemplate, _places.Count);
+            _filterY ??= _filterTemplate.Rect.anchoredPosition.y;
+            foreach (var filter in _filters) filter.Rect.anchoredPosition = new Vector2(0, _filterY.Value - (Answering ? _answerFilterShift : 0));
             for (var i = 0; i < _places.Count; i++)
             {
                 var id = _places[i].Id;
@@ -186,6 +223,14 @@ namespace Soulstake.Investigation
                 _filters[i].Show(_places[i].Name, null, true, id == Filter);
             }
             InvestigationButton.Row(_filters.Take(_places.Count), _columnX[0], 16, 8);
+        }
+
+        private bool CanPresent(string memo) => _session.Asked is Question question && DeductionRules.CanPresent(_session.State, question.Rebuttal, memo);
+
+        private void Click(string memo)
+        {
+            if (Answering) MemoPresented?.Invoke(memo);
+            else Choose(memo);
         }
 
         /// <summary>
@@ -207,6 +252,13 @@ namespace Soulstake.Investigation
             for (var i = 0; i < _shown.Count; i++)
             {
                 var id = _shown[i].Id;
+                if (Answering)
+                {
+                    var rebuttal = _session.Asked?.Rebuttal;
+                    _memos[i].ShowChoice(rebuttal != null && _session.State.Deduction.Given.Contains(DeductionRules.GivenKey(rebuttal, id)),
+                        rebuttal != null && DeductionRules.IsRefused(_session.State, rebuttal, id), _refusedAlpha);
+                    continue;
+                }
                 _memos[i].ShowChoice(id == Claim || id == Proof, Choosing && Claim == null && !InvestigationRules.CanAccuse(_session.Data, _session.State, id));
             }
             _guide.text = Claim == null ? InvestigationText.PickClaim : Proof == null ? InvestigationText.PickProof : InvestigationText.ReadyToSubmit;

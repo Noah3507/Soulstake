@@ -34,6 +34,7 @@ namespace Soulstake.Investigation
         public bool Solved => _stamp != null && _stamp.activeSelf;
         public bool Selected { get; private set; }
         public bool Dimmed { get; private set; }
+        public float Alpha => _group.alpha;
         public BoardClickArea Area => _area;
         public RectTransform Rect => (RectTransform)transform;
 
@@ -49,13 +50,13 @@ namespace Soulstake.Investigation
         }
 
         /// <summary>Only the look, so choosing a memo never moves the others.</summary>
-        public void ShowChoice(bool selected, bool dimmed)
+        public void ShowChoice(bool selected, bool dimmed, float? dimmedAlpha = null)
         {
             Selected = selected;
             Dimmed = dimmed;
             _plainColor ??= _back.color;
             _back.color = selected ? _selectedColor : _plainColor.Value;
-            _group.alpha = dimmed ? _dimmedAlpha : 1;
+            _group.alpha = dimmed ? dimmedAlpha ?? _dimmedAlpha : 1;
             Rect.anchoredPosition = _position + new Vector2(0, selected ? _selectedLift : 0);
         }
 

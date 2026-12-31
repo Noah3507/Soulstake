@@ -73,6 +73,8 @@ namespace Soulstake.Investigation
 
         /// <summary>Asked before a press and again before a click counts.</summary>
         public Func<bool> InputOpen { get; set; }
+        /// <summary>The same for the places, which are also chosen in the final accusation.</summary>
+        public Func<bool> PlacesOpen { get; set; }
         /// <summary>Applied to every text, also those created later.</summary>
         public Action<TMP_Text> UseFont { get; set; }
 
@@ -145,7 +147,7 @@ namespace Soulstake.Investigation
                 var marker = Instantiate(_markerTemplate, _markers);
                 marker.gameObject.SetActive(true);
                 var id = place.Id;
-                marker.Bind(place, PeopleAt(id), _settings, () => InputOpen != null && InputOpen(), () => PlaceClicked?.Invoke(id), () => MemosClicked?.Invoke(id));
+                marker.Bind(place, PeopleAt(id), _settings, () => PlacesOpen != null && PlacesOpen(), () => PlaceClicked?.Invoke(id), () => MemosClicked?.Invoke(id));
                 _places.Add(id, marker);
             }
             ApplyFont();
@@ -208,8 +210,9 @@ namespace Soulstake.Investigation
         /// <param name="look">0 head down, 1 head up.</param>
         /// <param name="dim">0..1, how much of the darkening for a dialogue applies.</param>
         /// <param name="moveAllowed">Neighbouring places are offered.</param>
+        /// <param name="choosing">0 the board to walk on, 1 the one to choose places on.</param>
         /// <param name="incenseMoves">Nothing covers the incense, so it may burn down or grow back.</param>
-        public void Render(float dt, float look, float dim, bool hud, bool moveAllowed, bool turnAllowed, bool incenseMoves)
+        public void Render(float dt, float look, float dim, float choosing, bool hud, bool moveAllowed, bool turnAllowed, bool incenseMoves)
         {
             if (_session == null) return;
             var rules = _settings.Rules;
@@ -219,19 +222,23 @@ namespace Soulstake.Investigation
 
             var ease = Mathf.SmoothStep(0, 1, look);
             var board = BoardProjection.Lerp(_settings.HeadDown, _settings.HeadUp, ease);
+            var side = Mathf.SmoothStep(0, 1, choosing);
+            board = BoardProjection.Lerp(board, _settings.Choosing, side);
             _surface.Show(board);
             _table.anchoredPosition = new Vector2(0, 540 - board.FarY);
             var demon = Vector2.Lerp(_settings.DemonHeadDown, _settings.DemonHeadUp, ease);
             _demon.anchoredPosition = new Vector2(demon.x - 960, 540 - demon.y);
 
-            RenderPlaces(board, ease, moveAllowed);
+            RenderPlaces(board, ease, side, moveAllowed);
             RenderPieces(board);
+            // Nothing walks while places are chosen, and the pieces would cover them.
+            foreach (var piece in new[] { _detective, _shadow, _leftHand, _rightHand }) piece.gameObject.SetActive(choosing <= 0);
             SetAlpha(_dim, dim * _settings.DimOpacity);
             if (incenseMoves) MoveIncense(dt);
             RenderPanels(look, hud, turnAllowed);
         }
 
-        private void RenderPlaces(BoardProjection board, float look, bool moveAllowed)
+        private void RenderPlaces(BoardProjection board, float look, float side, bool moveAllowed)
         {
             var state = _session.State;
             var here = _session.Data.FindPlace(state.Detective);
@@ -241,9 +248,11 @@ namespace Soulstake.Investigation
                 var memos = 0;
                 foreach (var memo in state.Memos)
                     if (_session.Data.FindMemo(memo).PlaceId == id) memos++;
-                marker.Show(id == state.Detective, moveAllowed && Array.IndexOf(here.Neighbours, id) >= 0, memos, _settings);
+                var choosing = side > 0;
+                marker.Show(!choosing && id == state.Detective, moveAllowed && Array.IndexOf(here.Neighbours, id) >= 0, choosing ? 0 : memos, _settings);
+                marker.ShowMark(choosing ? DeductionRules.PlaceMark(_session.Data, state, id) : (ChoiceMark?)null, _settings);
                 var position = Position(board, marker.Place, out var scale);
-                marker.Place3D(position, _settings.MarkerWidth * scale, board.Flatness, look);
+                marker.Place3D(position, Mathf.Lerp(_settings.MarkerWidth, _settings.ChoosingMarkerWidth, side) * scale, board.Flatness, look);
             }
             foreach (var (image, a, b) in _lines)
             {
@@ -307,7 +316,7 @@ namespace Soulstake.Investigation
 
         private void RenderPanels(float look, bool hud, bool turnAllowed)
         {
-            _samePlaceMark.SetActive(_detectiveTo == _shadowTo && !DetectiveWalking && _carried >= _settings.Rules.ShadowPlacedSeconds);
+            _samePlaceMark.SetActive(_detective.gameObject.activeSelf && _detectiveTo == _shadowTo && !DetectiveWalking && _carried >= _settings.Rules.ShadowPlacedSeconds);
             var part = _session.Data.MaxIncense > 0 ? _shownIncense / _session.Data.MaxIncense : 0;
             // Burns from the top, so the bottom stays.
             _incense.rectTransform.sizeDelta = new Vector2(_incense.rectTransform.sizeDelta.x, _incenseLength * part);

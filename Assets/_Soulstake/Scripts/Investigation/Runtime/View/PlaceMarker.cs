@@ -19,7 +19,13 @@ namespace Soulstake.Investigation
         [SerializeField] private TMP_Text _count;
         [SerializeField] private BoardClickArea _badgeArea;
 
+        private string _names;
+
         public InvestigationPlace Place { get; private set; }
+        /// <summary>What the final accusation says about this place. Null while the board is for walking.</summary>
+        public ChoiceMark? Mark { get; private set; }
+        /// <summary>The line below the name.</summary>
+        public string Note => _people.text;
         /// <summary>The detective can walk here now.</summary>
         public bool Open => _glow.activeSelf;
         public int MemoCount { get; private set; }
@@ -31,12 +37,24 @@ namespace Soulstake.Investigation
             Place = place;
             name = place.Id;
             _name.text = place.Name;
-            _people.text = people;
+            _names = _people.text = people;
             var look = settings.LookFor(place.Thread);
             _thread.gameObject.SetActive(look != null);
             if (look != null) _thread.color = look.Color;
             _area.Bind(inputOpen, clicked);
             _badgeArea.Bind(inputOpen, memosClicked);
+        }
+
+        /// <summary>Tells the choice in words as well as in color.</summary>
+        public void ShowMark(ChoiceMark? mark, InvestigationSettings settings)
+        {
+            Mark = mark;
+            var note = mark == null ? _names : InvestigationText.Mark(mark.Value);
+            if (_people.text != note) _people.text = note;
+            if (mark == null) return;
+            var color = mark == ChoiceMark.Chosen ? settings.ChosenPlace : mark == ChoiceMark.Proven ? settings.ProvenPlace : settings.Place;
+            if (mark == ChoiceMark.RuledOut) color.a *= settings.RuledOutAlpha;
+            _disc.color = color;
         }
 
         public void Show(bool current, bool open, int memos, InvestigationSettings settings)

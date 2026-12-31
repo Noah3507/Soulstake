@@ -21,6 +21,9 @@ MonoBehaviour:
     FirstVerdictSeconds: 1.45
     VerdictSeconds: 1.05
     VerdictHoldSeconds: 0.45
+    BetSeconds: 1.6
+    RebuttalSeconds: 1.2
+    VictorySeconds: 1.45
     StartCountsAsVisited: 1
     FirstLineKey: first
     LinePriority:
@@ -48,6 +51,14 @@ MonoBehaviour:
     FarHalfWidth: 420
     NearHalfWidth: 752
     Flatness: 0.4
+  Choosing:
+    CenterX: 590
+    FarY: 125
+    NearY: 857
+    FarHalfWidth: 400
+    NearHalfWidth: 510
+    Flatness: 0.8
+  ChoosingMarkerWidth: 110
   PlaceArea:
     serializedVersion: 2
     x: 0.08
@@ -60,6 +71,7 @@ MonoBehaviour:
   DemonHeadDown: {x: 888, y: -250}
   DemonHeadUp: {x: 888, y: 455}
   HandDistance: 240
+  SearchSize: {x: 1600, y: 900}
   DimOpacity: 0.65
   Threads:
   - Thread: 1
@@ -73,3 +85,6 @@ MonoBehaviour:
   Place: {r: 0.1, g: 0.1, b: 0.12, a: 1}
   OpenPlace: {r: 0.16, g: 0.36, b: 0.37, a: 1}
   CurrentPlace: {r: 0.4, g: 0.27, b: 0.09, a: 1}
+  ChosenPlace: {r: 0.72, g: 0.42, b: 0.1, a: 1}
+  ProvenPlace: {r: 0.2, g: 0.45, b: 0.25, a: 1}
+  RuledOutAlpha: 0.38

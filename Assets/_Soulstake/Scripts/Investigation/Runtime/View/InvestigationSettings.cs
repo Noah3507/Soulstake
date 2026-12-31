@@ -19,6 +19,9 @@ namespace Soulstake.Investigation
         [Header("Board, pixels at 1920x1080")]
         public BoardProjection HeadDown = new BoardProjection { CenterX = 888, FarY = 125, NearY = 857, FarHalfWidth = 615, NearHalfWidth = 797, Flatness = 0.8f };
         public BoardProjection HeadUp = new BoardProjection { CenterX = 888, FarY = 730, NearY = 1020, FarHalfWidth = 420, NearHalfWidth = 752, Flatness = 0.4f };
+        [Tooltip("While places are chosen for the final accusation. Everything must fit beside the window on the right.")]
+        public BoardProjection Choosing = new BoardProjection { CenterX = 590, FarY = 125, NearY = 857, FarHalfWidth = 400, NearHalfWidth = 510, Flatness = 0.8f };
+        [Min(1)] public float ChoosingMarkerWidth = 110;
         [Tooltip("The part of the 0..1 coordinates of the place table that the board covers.")]
         public Rect PlaceArea = new Rect(0.08f, 0, 0.9f, 0.97f);
         [Min(1)] public float MarkerWidth = 130;
@@ -45,6 +48,10 @@ namespace Soulstake.Investigation
         public Color Place = new Color(0.1f, 0.1f, 0.12f, 1);
         public Color OpenPlace = new Color(0.16f, 0.36f, 0.37f, 1);
         public Color CurrentPlace = new Color(0.4f, 0.27f, 0.09f, 1);
+
+        public Color ChosenPlace = new Color(0.72f, 0.42f, 0.1f, 1);
+        public Color ProvenPlace = new Color(0.2f, 0.45f, 0.25f, 1);
+        [Range(0, 1)] public float RuledOutAlpha = 0.38f;
 
         public ThreadLook LookFor(ThreadState thread) => Array.Find(Threads, t => t.Thread == thread);
     }
