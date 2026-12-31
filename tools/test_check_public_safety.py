@@ -97,7 +97,9 @@ class PublicSafetyTest(unittest.TestCase):
                     "N5,젖은 밧줄 한 묶음,\"N8, N9\",\nN6,부두에서 들은 고함,,N1\n",
             "모순": "주장,반증,장면 장소,반박 후 장면\nN1,N2,즉시,z_hall\nN11,N12,Q3,z_quay\n"
                     "N13,N14,Q2,\"() => ['z_boat', !told('z_rope') && 'z_net']\"\n",
-            "반론": "반론 ID,대상,발언,제출 메모\nT1,dallae,증거가 있다면 보여 주시죠.,N3 / N4\n",
+            "반론": "반론 ID,단계,대상,발언,제출 메모,지원\nT1,who,dallae,증거가 있다면 보여 주시죠.,N3 / N4,\n"
+                    "T7,where,Q1,거기까지 어떻게 갔지요?,N16,\nT4,why,N17,왜 그랬다는 말씀인지요?,N18,N18\n"
+                    "T9,why,*,그런 이유는 아닙니다만.,,\nT2,where,Q3,거긴 가 본 적도 없습니다.,N19,\n",
             "악령 대사": "발생 키,이름 공개 전,이름 공개 후\nany,서두를 것 없다.,서두르실 것 없습니다.\n",
             "규칙": "키,값\nsegments,5\n",
         }
@@ -120,6 +122,40 @@ class PublicSafetyTest(unittest.TestCase):
         self.assert_found("a.md", "T1: N4", "정답 조합")
         self.assert_found("a.md", "N3과 N4를 함께 낸다", "정답 조합")
         self.assert_found("a.md", "Q1-Q2, Q2-Q3, Q3-Q1", "장소 연결")
+
+    def test_motive_and_places_of_the_solution(self):
+        self.add_chapter()
+        self.assert_found("a.cs", 'Choose("N17", "Q3")', "정답 조합")
+        self.assert_found("a.md", "T4: N18", "정답 조합")
+        places = "정답 장소의 나열"
+        for text in ("Q1과 Q3", "| Q3 | 가나다 | Q1 |", 'new[] { "Q3", "Q1", "Q3" }', "Q1, Q3" + "가" * 60 + "Q2"):
+            self.assert_found("a.md", text, places)
+        order = "실제 반론 순서"
+        for text in ("T1 → T4 → T7", "T4, T7, T2", "| T1 |\n| T4 |\n| T4 |\n| T7 |", "T2 T1 T4 T7"):
+            self.assert_found("a.md", text, order)
+        # Every place is the map and not the solution.
+        self.write("a.md", "Q1, Q2, Q3")
+        self.git("add", "a.md")
+        self.assertNotIn(places, self.run_check()[1])
+        # One place, another road, other orders and too few of them.
+        self.write("a.md", ("\n" + "가" * 200 + "\n").join(("Q3", "Q1, Q2", "T1, T2, T4, T7, T9", "T1, T4", "N17, Q2")))
+        self.git("add", "a.md")
+        code, out = self.run_check()
+        self.assertEqual(0, code, out)
+
+    def test_rebuttal_table_without_its_columns_is_never_a_pass(self):
+        folder = self.add_chapter()
+        self.write(folder + "반론.csv", "반론 ID,대상,발언,제출 메모\nT1,dallae,증거가 있다면 보여 주시죠.,N3\n")
+        self.assertEqual(2, self.run_check()[0])
+
+    def test_sentences_of_the_web_prototype(self):
+        self.add_chapter()
+        self.write("_private/investigation/x/web.html", "<p>등대로 가는 길을 먼저 살펴봐야 합니다</p><script>say('파도가 잦아들면 배를 띄울 수 있어요');b='확인'</script>")
+        self.assert_found("a.cs", '"등대로 가는 길을 먼저 살펴봐야 합니다."', "실제 시나리오")
+        self.assert_found("a.cs", '"파도가 잦아들면 배를 띄울 수 있어요"', "실제 시나리오")
+        self.write("a.md", "확인")
+        self.git("add", "a.md")
+        self.assertEqual(0, self.run_check()[0])
 
     def test_unlock_conditions_and_sources(self):
         self.add_chapter()
