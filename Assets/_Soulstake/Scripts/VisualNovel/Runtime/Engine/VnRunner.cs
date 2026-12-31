@@ -11,6 +11,13 @@ namespace Soulstake.VisualNovel
 
     public enum VnAdvance { Ignored, CompletedText, Advanced }
 
+    /// <summary>Who says a line and what. See <see cref="VnRunner.LineOverride"/>.</summary>
+    public sealed class VnLine
+    {
+        public string Speaker;
+        public string Text;
+    }
+
     /// <summary>
     /// Plays a scenario. Time only moves through <see cref="Tick"/> and input only through
     /// <see cref="Advance"/> and <see cref="Choose"/>.
@@ -57,6 +64,12 @@ namespace Soulstake.VisualNovel
         /// the text box stays hidden and the line does not start. Never called for the steps a seek passes over.
         /// </summary>
         public Func<VnGroup, Func<bool>> StepCue { get; set; }
+
+        /// <summary>
+        /// Asked at the start of a line for another version of it, for lines that depend on something this engine does
+        /// not know. Null keeps the line of the tables.
+        /// </summary>
+        public Func<VnCommand, VnLine> LineOverride { get; set; }
 
         /// <summary>Scenes played to their last step in this run, in order.</summary>
         public List<string> CompletedScenes { get; } = new List<string>();
@@ -364,6 +377,11 @@ namespace Soulstake.VisualNovel
         private void AfterText()
         {
             if (Group.Choices.Count > 0) Phase = VnPhase.Choosing;
+            else if (Group.Say != null && Group.Say.AutoAdvance)
+            {
+                _effects = Math.Max(_effects, _config.AutoCaptionSeconds);
+                Phase = VnPhase.Done;
+            }
             else if (Group.Say != null || Group.Commands.Exists(c => c.IsClickWait)) Phase = VnPhase.AwaitingInput;
             else Phase = VnPhase.Done;
         }
@@ -389,6 +407,7 @@ namespace Soulstake.VisualNovel
                     Status = VnStatus.Faulted;
                     return;
                 }
+                if (Group.Say != null && Group.Say.AutoAdvance) State.Dialogue.Visible = false;
                 var next = _next ?? Group.Jump?.Target;
                 var ended = next != null || _index + 1 >= _scene.Groups.Count;
                 if (ended) CompletedScenes.Add(_scene.Id);
@@ -523,17 +542,18 @@ namespace Soulstake.VisualNovel
         private void BeginLine(VnCommand say)
         {
             var d = State.Dialogue;
+            var line = LineOverride?.Invoke(say);
             d.Visible = true;
             d.TextId = say.TextId;
-            d.Speaker = say.Speaker;
-            d.SpeakerName = _scenario.SpeakerName(say.Speaker);
-            d.Text = _scenario.Strings[say.TextId];
+            d.Speaker = line?.Speaker ?? say.Speaker;
+            d.SpeakerName = _scenario.SpeakerName(d.Speaker);
+            d.Text = line?.Text ?? say.Text ?? _scenario.Strings[say.TextId];
             d.Style = say.Style;
             d.UsesBox = say.Style == VnTextStyle.Poem ? _config.PoemInDialogueBox : say.Style != VnTextStyle.Caption;
             d.NewestLineStart = 0;
             d.Alpha.Set(1);
             d.LineAlpha.Set(1);
-            Highlight(say.Speaker);
+            Highlight(d.Speaker);
 
             _typed = 0;
             _lineTimer = 0;
@@ -606,7 +626,7 @@ namespace Soulstake.VisualNovel
         /// <summary>Brightness for whoever speaks in this step, or for the line still on screen.</summary>
         private float AutomaticBrightness(VnCharacterState character, VnGroup group)
         {
-            var speaker = group.Say?.Speaker ?? (State.Dialogue.Visible ? State.Dialogue.Speaker : VnScenario.Narrator);
+            var speaker = (group.Say == null ? null : LineOverride?.Invoke(group.Say)?.Speaker ?? group.Say.Speaker) ?? (State.Dialogue.Visible ? State.Dialogue.Speaker : VnScenario.Narrator);
             return speaker == VnScenario.Narrator || character.Id == speaker ? 1 : _config.DimmedBrightness;
         }
 

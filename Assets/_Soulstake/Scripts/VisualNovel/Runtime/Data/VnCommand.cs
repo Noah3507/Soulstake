@@ -36,6 +36,10 @@ namespace Soulstake.VisualNovel
         public bool HoldsDialogue;
 
         public VnTextStyle Style;
+        /// <summary>Words that stand in no string table, such as a caption or a line made while playing. Null: see <see cref="TextId"/>.</summary>
+        public string Text;
+        /// <summary>The line goes away by itself after a while and takes no input.</summary>
+        public bool AutoAdvance;
         /// <summary>Set by approved staging data only; the group then plays as if it had no dialogue.</summary>
         public bool Suppressed;
 

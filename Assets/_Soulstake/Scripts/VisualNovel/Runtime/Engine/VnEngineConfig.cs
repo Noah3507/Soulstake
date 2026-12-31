@@ -44,6 +44,9 @@ namespace Soulstake.VisualNovel
         [Tooltip("Fade of the centered poem after the closing input.")]
         [Min(0)] public float PoemFadeOutSeconds;
 
+        [Tooltip("How long a place caption that takes no input stays.")]
+        [Min(0)] public float AutoCaptionSeconds = 2.2f;
+
         [Header("wait=1 on audio rows. The guide makes no exception for sound")]
         [Tooltip("The dialogue of the same step starts after the bgm fade.")]
         public bool BgmHoldsDialogue = true;
