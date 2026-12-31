@@ -69,7 +69,7 @@ namespace Soulstake.Investigation
             var person = PersonHere(personId);
             if (person == null || DeductionRules.CanAccuse(State, person) != AccusationBlock.None) return false;
             Deduction.Suspect = person.Id;
-            scenes = DeductionRules.Rest(Data, State, CallAction.Accusation, person.Id, _broken);
+            scenes = DeductionRules.Rest(Data, State, CallAction.Accusation, person.Id);
             return true;
         }
 
@@ -190,11 +190,11 @@ namespace Soulstake.Investigation
 
         /// <summary>
         /// Scenes that must be over before the demon goes on, one call at a time, or null. Also what a break left over
-        /// from an earlier visit.
+        /// from an earlier visit. Scenes that failed stay in: they tell what the rest of the accusation builds on.
         /// </summary>
         public IReadOnlyList<string> NextWaiting()
         {
-            var scenes = DeductionRules.Waiting(Data, State, _broken);
+            var scenes = DeductionRules.Waiting(Data, State);
             return scenes.Count > 0 ? scenes : null;
         }
 

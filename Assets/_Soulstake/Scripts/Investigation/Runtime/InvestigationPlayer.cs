@@ -657,8 +657,8 @@ namespace Soulstake.Investigation
             _board.Settle();
             PlayScenes(scenes, false, true, status =>
             {
-                if (status == VnStatus.Cancelled) Return();
-                else OpenDeduction();
+                if (status == VnStatus.Completed) OpenDeduction();
+                else StopDeduction(status);
             });
             return true;
         }
@@ -729,21 +729,26 @@ namespace Soulstake.Investigation
             else Return();
         }
 
-        /// <summary>A broken scene is left out from then on. After a cancelled one everything waits for the next bet.</summary>
+        /// <summary>Only a scene that was told to its end leads on. After any other everything waits for the next try.</summary>
         private void Next(VnStatus status)
         {
-            if (status != VnStatus.Cancelled) Proceed();
+            if (status == VnStatus.Completed) Proceed();
             else if (Session.Won) EndingStopped(status);
-            else
-            {
-                ShowBoard();
-                Return();
-            }
+            else StopDeduction(status);
+        }
+
+        /// <summary>To the board. The next accusation and bet take it up again with the scene that is missing.</summary>
+        private void StopDeduction(VnStatus status)
+        {
+            if (status == VnStatus.Faulted) Message += "\n" + InvestigationText.TryDeductionAgain;
+            ShowBoard();
+            _lookUp = false;
+            Return();
         }
 
         /// <summary>
         /// A line made for the place that is really asked about. It belongs to no scene of the tables, so nothing is
-        /// written down as played.
+        /// written down as played. The question stays new until it has been said, so it comes back after a fault.
         /// </summary>
         private void AnnouncePlace(Question question, Action next)
         {
@@ -760,12 +765,13 @@ namespace Soulstake.Investigation
             var scenario = VnScenario.SingleLine(data.Scenario, data.PlaceSpeaker, text);
             if (Caller.TryPlay(scenario, _catalog, new[] { scenario.Scenes[0].Id }, false, result =>
                 {
-                    if (result.Status == VnStatus.Cancelled) Next(result.Status);
-                    else next();
+                    if (result.Status == VnStatus.Faulted) Message = "장면이 끝까지 재생되지 않았습니다. " + result.Error;
+                    if (result.Status == VnStatus.Completed) next();
+                    else Next(result.Status);
                 }, out var error)) return;
             Message = "장면을 재생할 수 없습니다. " + error;
             Debug.LogError(Message, this);
-            next();
+            Next(VnStatus.Faulted);
         }
 
         private void PlayEnding()

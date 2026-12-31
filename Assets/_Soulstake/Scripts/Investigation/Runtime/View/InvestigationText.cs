@@ -37,6 +37,8 @@ namespace Soulstake.Investigation
         /// <summary>Provisional.</summary>
         public const string Resume = "이어 보기", EndingLeft = "이야기가 아직 끝나지 않았습니다";
         /// <summary>Provisional.</summary>
+        public const string TryDeductionAgain = "확정 추리를 다시 하면 이어집니다";
+        /// <summary>Provisional.</summary>
         public const string Defeat = "향이 모두 탔습니다", Restart = "처음부터 다시 시작";
 
         private static readonly Dictionary<MemoKind, string> Kinds = new Dictionary<MemoKind, string>

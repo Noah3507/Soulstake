@@ -168,41 +168,43 @@ namespace Soulstake.Investigation
 
         /// <summary>
         /// Scenes of a call that plays once and was perhaps broken off. Once it is over it stays over, even when a
-        /// condition of one of its scenes becomes true later.
+        /// condition of one of its scenes becomes true later. A scene that failed is not over: nothing goes on without it.
         /// </summary>
-        public static List<string> Rest(InvestigationData data, InvestigationState state, string action, string key, ICollection<string> broken)
+        public static List<string> Rest(InvestigationData data, InvestigationState state, string action, string key)
         {
             var last = LastScene(data, action, key);
             if (last == null || state.PlayedScenes.Contains(last.Scene)) return new List<string>();
             var ending = data.Calls.Where(c => IsEnding(data, c)).Select(c => c.Scene).ToList();
             var scenes = InvestigationRules.Scenes(data, state, action, key);
-            scenes.RemoveAll(s => ending.Contains(s) || state.PlayedScenes.Contains(s) || broken.Contains(s));
+            scenes.RemoveAll(s => ending.Contains(s) || state.PlayedScenes.Contains(s));
             return scenes;
         }
 
         /// <summary>
         /// What must still be played before the demon goes on, one call at a time: the declaration, the solved rebuttals
-        /// before the current one, the help of the companion, and the first of several memos. Derived, so whatever broke off comes back by itself.
+        /// of the choice, the help of the companion, and the first of several memos. Derived, so whatever broke off comes back by itself.
+        /// Rebuttals after the current one count too: a place that was swapped in can be asked about before them.
         /// </summary>
-        public static List<string> Waiting(InvestigationData data, InvestigationState state, ICollection<string> broken)
+        public static List<string> Waiting(InvestigationData data, InvestigationState state)
         {
             if (!BetRunning(data, state)) return new List<string>();
-            var scenes = Rest(data, state, CallAction.Declaration, state.Deduction.Suspect, broken);
+            var scenes = Rest(data, state, CallAction.Declaration, state.Deduction.Suspect);
             foreach (var question in Questions(data, state))
             {
                 if (scenes.Count > 0) return scenes;
                 var solved = IsSolved(state, question.Rebuttal);
                 if (question.Rebuttal.Support != null && state.Memos.Contains(question.Rebuttal.Support))
-                    scenes = Rest(data, state, CallAction.Progress, CallAction.Rescue, broken);
-                if (scenes.Count == 0 && solved) scenes = Rest(data, state, CallAction.Rebuttal, question.Rebuttal.Id, broken);
+                    scenes = Rest(data, state, CallAction.Progress, CallAction.Rescue);
+                if (scenes.Count == 0 && solved) scenes = Rest(data, state, CallAction.Rebuttal, question.Rebuttal.Id);
                 else if (scenes.Count == 0 && question.Rebuttal.Kind == RebuttalKind.All)
                 {
                     // The scene depends on which memo was the first one.
                     var first = question.Rebuttal.Proofs.Where(m => state.Deduction.Given.Contains(GivenKey(question.Rebuttal, m)))
                         .OrderBy(m => state.Deduction.Given.IndexOf(GivenKey(question.Rebuttal, m))).FirstOrDefault();
-                    if (first != null) scenes = Rest(data, state, CallAction.Progress, CallAction.FirstProofKey(first), broken);
+                    if (first != null) scenes = Rest(data, state, CallAction.Progress, CallAction.FirstProofKey(first));
                 }
-                if (!solved) break;
+                // Until the person is settled, the rest would be told to the wrong one.
+                if (!solved && question.Rebuttal.Stage == RebuttalStage.Who) break;
             }
             return scenes;
         }

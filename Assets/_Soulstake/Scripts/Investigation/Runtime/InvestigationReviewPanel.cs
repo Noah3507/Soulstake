@@ -288,7 +288,7 @@ namespace Soulstake.Investigation
         }
 
         private void Play(InvestigationState state, string action, string key) =>
-            state.PlayedScenes.AddRange(DeductionRules.Rest(Data, state, action, key, Array.Empty<string>()));
+            state.PlayedScenes.AddRange(DeductionRules.Rest(Data, state, action, key));
 
         private IEnumerable<CallCondition> TalkConditions() =>
             Data.Calls.Where(c => c.Action == CallAction.Progress && c.Key == CallAction.DemonTalk).SelectMany(c => c.All.Concat(c.Any));

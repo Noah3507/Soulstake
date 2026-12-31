@@ -693,6 +693,89 @@ namespace Soulstake.Investigation.Tests
             CollectionAssert.Contains(State.PlayedScenes, "s_dawn");
         }
 
+        // ---- Faults ----
+
+        /// <summary>Makes a scene unplayable: a list of scenes takes no jump.</summary>
+        private VnCommand Break(string scene)
+        {
+            var jump = new VnCommand { Type = VnCmd.Jump };
+            _panel.Data.Scenario.FindScene(scene).Groups[0].Commands.Add(jump);
+            LogAssert.Expect(LogType.Error, new Regex("장면을 재생할 수 없습니다"));
+            return jump;
+        }
+
+        private void Mend(string scene, VnCommand jump) => _panel.Data.Scenario.FindScene(scene).Groups[0].Commands.Remove(jump);
+
+        /// <summary>The scene breaks at every place of the way. Nothing goes on without it, and it is told once it can be.</summary>
+        [UnityTest]
+        public IEnumerator Fault_OnTheWay_StopsThereAndCanBeTriedAgain([Values("s_accuse", "s_bet", "s_half_rope", "s_win", "s_named", "s_quiet", "s_price", "s_tower", "s_help_end", "s_table")] string scene)
+        {
+            var way = new[] { "note4", "note8", "note5", "note1", "note4", "note2", "note10" };
+            yield return StartAt("room12", s =>
+            {
+                s.Memos = Everything.ToList();
+                s.DemonHasSpoken = true;
+            });
+            var jump = Break(scene);
+            var tries = 0;
+            var step = 0;
+            for (var i = 0; _player.Phase != InvestigationPhase.Ended || _player.End.Notice != _panel.Data.EndLabel; i++)
+            {
+                Assert.Less(i, 60);
+                Watch();
+                if (_player.Message != null)
+                {
+                    CollectionAssert.DoesNotContain(State.PlayedScenes, scene);
+                    Assert.AreEqual(8, State.Incense);
+                    if (_player.Phase == InvestigationPhase.Ended)
+                    {
+                        StringAssert.StartsWith(InvestigationText.EndingLeft, _player.End.Notice);
+                        Assert.AreNotEqual(_panel.Data.EndLabel, _player.End.Notice);
+                    }
+                    else
+                    {
+                        Assert.AreEqual(InvestigationScreen.Board, _player.Screen, "Nothing goes on without the scene.");
+                        StringAssert.EndsWith(InvestigationText.TryDeductionAgain, Board.Message);
+                    }
+                    // Once more with the same fault, then with the scene mended.
+                    if (tries++ == 0) LogAssert.Expect(LogType.Error, new Regex("장면을 재생할 수 없습니다"));
+                    else
+                    {
+                        Mend(scene, jump);
+                        var before = JsonUtility.ToJson(State);
+                        yield return DisableAndEnable(DisableOrder.WholeScreen);
+                        Assert.AreEqual(before, JsonUtility.ToJson(State));
+                        Assert.AreNotEqual(_panel.Data.EndLabel, _player.End.Notice);
+                    }
+                }
+                yield return null;
+                yield return null;
+                Skip(0.1f);
+                if (_player.Phase == InvestigationPhase.Ended)
+                {
+                    if (_player.End.Notice != _panel.Data.EndLabel) Tap(_player.End.ResumeButton);
+                }
+                else if (_player.Screen == InvestigationScreen.Board)
+                {
+                    _player.Actions.Select(_panel.Data.FindPerson("cook"));
+                    Skip(0.1f);
+                    Tap(_player.Actions.AccuseButton);
+                }
+                else if (_player.Screen == InvestigationScreen.Deduction)
+                {
+                    if (State.Deduction.Motive.Length == 0) ChooseAll("note12", RightPlaces);
+                    Tap(Deduction.BetButton);
+                }
+                else Assert.IsTrue(_player.TryPresent(way[step++]), Asked);
+            }
+            Assert.AreEqual(2, tries);
+            Assert.AreEqual((way.Length, 8), (step, State.Incense), "Nothing is presented or paid twice.");
+            Assert.AreEqual(1, State.Memos.Count(m => m == "note10"));
+            CollectionAssert.AllItemsAreUnique(State.PlayedScenes);
+            foreach (var played in new[] { "s_accuse", "s_accuse2", "s_bet", "s_half_rope", "s_win", "s_silence", "s_named", "s_quiet", "s_price", "s_tower", "s_help", "s_help_end", "s_table_bell", "s_table", "s_burn", "s_dawn" })
+                CollectionAssert.Contains(State.PlayedScenes, played);
+        }
+
         // ---- Review tool ----
 
         [UnityTest]

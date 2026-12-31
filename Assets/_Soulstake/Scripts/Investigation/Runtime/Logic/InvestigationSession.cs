@@ -34,7 +34,8 @@ namespace Soulstake.Investigation
     {
         private const string Hit = "hit", Miss = "miss";
 
-        /// <summary>Scenes that broke off with an error. Broken data would fail every time, so they are not started again.</summary>
+        /// <summary>Scenes that broke off with an error. Broken data would fail every time, so they are not started again.
+        /// Not for the way through the final accusation, see <see cref="NextWaiting"/>.</summary>
         private readonly HashSet<string> _broken = new HashSet<string>();
         private List<DemonLine> _lines = new List<DemonLine>();
         private int _nextLine;

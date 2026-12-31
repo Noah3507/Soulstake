@@ -622,8 +622,9 @@ namespace Soulstake.Investigation.Tests
             for (var i = 0; i < whole.Count; i++) CollectionAssert.AreEqual(whole, Way(i), whole[i]);
         }
 
+        /// <summary>Scenes that failed wait like cancelled ones, for as long as it takes.</summary>
         [Test]
-        public void BrokenScene_IsLeftOutOnTheWay_ButNeverPassesForPlayed()
+        public void BrokenScene_KeepsWaiting_AndNeverPassesForPlayed()
         {
             var session = RightBet();
             Solve(session, "note4", "note8");
@@ -633,12 +634,63 @@ namespace Soulstake.Investigation.Tests
             session.EndScenes(new[] { "s_silence" }, true);
             CollectionAssert.DoesNotContain(session.State.PlayedScenes, "s_named");
             Assert.IsFalse(InvestigationRules.NameRevealed(session.Data, session.State), "The name was not heard.");
-            Rest(session);
-            Assert.AreEqual("r3:note12", Asked(session), "The way goes on.");
+            for (var i = 0; i < 2; i++)
+            {
+                CollectionAssert.AreEqual(new[] { "s_named", "s_quiet" }, session.NextWaiting());
+                session.BeginScenes(session.NextWaiting(), false);
+                session.EndScenes(Array.Empty<string>(), true);
+            }
+            Assert.AreEqual("s_named s_quiet", Rest(session));
+            Assert.IsTrue(InvestigationRules.NameRevealed(session.Data, session.State));
+            Assert.AreEqual("r3:note12", Asked(session));
             Solve(session, "note1", "note4", "note2", "note10");
             session.BeginScenes(session.EndingLeft, false);
             session.EndScenes(Array.Empty<string>(), true);
             Assert.IsNotEmpty(session.EndingLeft, "A broken ending is not over.");
+            session.State.PlayedScenes.Remove("s_tower");
+            session.State.PlayedScenes.AddRange(session.EndingLeft);
+            CollectionAssert.AreEqual(new[] { "s_tower" }, session.NextWaiting(), "Won, but a proof was never told.");
+        }
+
+        /// <summary>A place that was swapped in is asked about first by the table, but not before what is settled was told.</summary>
+        [TestCase("note1", "s_help s_help_end")]
+        [TestCase("note10", "s_table_bell s_table")]
+        public void SwappedPlace_IsNotAskedAboutBeforeTheScenesThatWait(string last, string expected)
+        {
+            var session = Bet("cook", "note12", new[] { "room12", "room3" });
+            Solve(session, "note4", "note8", "note5", "note1");
+            Assert.AreEqual("r5:room12", Asked(session));
+            Assert.IsTrue(session.TryPresent("note1", out _));
+            if (last == "note10")
+            {
+                Rest(session);
+                Assert.IsTrue(session.TryPresent(last, out _));
+            }
+            session.BeginScenes(session.NextWaiting(), false);
+            session.EndScenes(Array.Empty<string>(), true);
+            Assert.IsTrue(session.TryTogglePlace("room3"));
+            Assert.IsTrue(session.TryTogglePlace("room10"));
+            Assert.IsTrue(session.TryBet(out _));
+            Assert.AreEqual("r4:room10", Asked(session));
+            Assert.AreEqual(expected, Rest(session));
+        }
+
+        [Test]
+        public void AnotherSuspect_IsNotToldWhatWaitsForTheFirst()
+        {
+            var session = RightBet();
+            Solve(session, "note4", "note8", "note5");
+            Assert.IsTrue(session.TryPresent("note1", out _));
+            CollectionAssert.AreEqual(new[] { "s_price" }, session.NextWaiting());
+            session.State.Detective = "room5";
+            Assert.IsTrue(session.TryAccuse("gardener", out var scenes));
+            Play(session, scenes);
+            Assert.IsTrue(session.TryBet(out _));
+            Assert.AreEqual("s_bet_gardener", Rest(session));
+            Assert.IsTrue(session.TryConcede(out _));
+            session.State.Detective = "room12";
+            Assert.IsTrue(session.TryAccuse("cook", out _));
+            Assert.AreEqual("s_price", Rest(session));
         }
 
         // ---- Name ----
